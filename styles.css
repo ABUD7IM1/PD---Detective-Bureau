@@ -144,12 +144,18 @@ i.fa-regular {
 
 .echo-glow {
   position: absolute;
-  width: 390px;
-  height: 390px;
+  width: 420px;
+  height: 420px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(var(--accent-rgb), 0.32) 0%, rgba(var(--accent-rgb), 0) 70%);
-  filter: blur(14px);
+  background: radial-gradient(circle, rgba(var(--accent-rgb), 0.34) 0%, rgba(var(--accent-rgb), 0) 70%);
+  filter: blur(16px);
   pointer-events: none;
+  animation: glowPulse 2.4s ease-in-out infinite alternate;
+}
+
+@keyframes glowPulse {
+  from { transform: scale(0.92); opacity: 0.65; }
+  to { transform: scale(1.12); opacity: 1; }
 }
 
 .echo-logo-btn {
@@ -171,12 +177,34 @@ i.fa-regular {
 }
 
 .echo-logo-frame {
-  width: 230px;
-  height: 230px;
+  position: relative;
+  width: 236px;
+  height: 236px;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  transition: transform 0.24s ease;
+  animation: logoFloat 2.8s ease-in-out infinite;
+}
+
+.echo-logo-ring {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  border-top-color: var(--accent);
+  border-right-color: var(--accent-bright);
+  box-shadow: 0 0 22px rgba(var(--accent-rgb), 0.35);
+  animation: ringSpin 2.6s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes ringSpin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes logoFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
 }
 
 .echo-logo-img {
@@ -185,12 +213,36 @@ i.fa-regular {
   object-fit: cover;
   border-radius: 50%;
   filter: drop-shadow(0 0 32px rgba(var(--accent-rgb), 0.45));
-  animation: splashPop 0.9s ease;
+  animation: splashPop 0.85s cubic-bezier(0.2, 0.85, 0.25, 1);
 }
 
 @keyframes splashPop {
-  from { transform: scale(0.84); opacity: 0; }
+  from { transform: scale(0.78); opacity: 0; }
   to { transform: scale(1); opacity: 1; }
+}
+
+.splash-progress {
+  width: min(76vw, 270px);
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(var(--ov-rgb), 0.12);
+  overflow: hidden;
+  position: relative;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+.splash-progress-bar {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-bright), #ffe3d3);
+  box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.85);
+  animation: splashProgressFill 2s linear forwards;
+}
+
+@keyframes splashProgressFill {
+  0% { width: 0%; }
+  100% { width: 100%; }
 }
 
 .echo-title {
@@ -201,6 +253,12 @@ i.fa-regular {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  animation: titleReveal 0.8s ease both;
+}
+
+@keyframes titleReveal {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 [data-theme="light"] .echo-title {

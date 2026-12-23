@@ -215,14 +215,26 @@ const ownsReport = (r, m) => {
   return false;
 };
 
-// ---------- شاشة الدخول (Welcome Detective + صوت + انتقال تلقائي بعد ثانيتين) ----------
+// ---------- شاشة الدخول (Welcome Detective + صوت + خط متحرك + انتقال تلقائي بعد ثانيتين) ----------
 let splashTimer = null;
+let audioPlayed = false;
+
 function playWelcomeAudio() {
+  if (audioPlayed) return;
   const audio = $('#welcomeAudio');
   if (!audio) return;
+  audio.volume = 1;
   audio.currentTime = 0;
   const p = audio.play();
-  if (p && typeof p.catch === 'function') p.catch(() => {});
+  if (p && typeof p.then === 'function') {
+    p.then(() => {
+      audioPlayed = true;
+    }).catch(() => {
+      // المتصفح يمنع التشغيل التلقائي قبل التفاعل — سيعمل فور أول ضغطة
+    });
+  } else {
+    audioPlayed = true;
+  }
 }
 
 function enterPortal(fromAuto) {
@@ -254,14 +266,15 @@ if (sessionStorage.getItem('db_entered') === '1') {
   const sp = $('#splash');
   if (sp) {
     playWelcomeAudio();
-    // إذا حظر المتصفح التشغيل التلقائي للصوت، نشغّله مع أول تفاعل
     const unlockAudio = () => {
       playWelcomeAudio();
-      window.removeEventListener('pointerdown', unlockAudio);
-      window.removeEventListener('keydown', unlockAudio);
+      if (audioPlayed) {
+        window.removeEventListener('pointerdown', unlockAudio);
+        window.removeEventListener('keydown', unlockAudio);
+      }
     };
-    window.addEventListener('pointerdown', unlockAudio, { once: true });
-    window.addEventListener('keydown', unlockAudio, { once: true });
+    window.addEventListener('pointerdown', unlockAudio);
+    window.addEventListener('keydown', unlockAudio);
 
     sp.onclick = () => enterPortal(false);
     splashTimer = setTimeout(() => enterPortal(true), 2000);
@@ -1152,16 +1165,12 @@ function hierarchyPage() {
                 <div class="tree-node ${rk.tier}">
                   <span class="tree-node-rank" dir="ltr">${esc(rk.key)}</span>
                   <div class="tree-node-name" dir="ltr">${esc(mb.name)}</div>
-                  <div class="tree-node-actions">
-                    <a class="btn btn-outline btn-xs" href="#profile/${encodeURIComponent(mb.name)}">
-                      <i class="fa-solid fa-id-card" aria-hidden="true"></i>
-                      <span>${t('viewProfile')}</span>
-                    </a>
-                    ${adminMode ? `
+                  ${adminMode ? `
+                    <div class="tree-node-actions">
                       <button type="button" class="btn btn-danger btn-xs" data-delh="${mb.id}" title="${t('del')}">
                         <i class="fa-solid fa-trash" aria-hidden="true"></i>
-                      </button>` : ''}
-                  </div>
+                      </button>
+                    </div>` : ''}
                 </div>`).join('')
             : `<div class="tree-node ${rk.tier}" style="opacity:.72;border-style:dashed;">
                 <span class="tree-node-rank" dir="ltr">${esc(rk.key)}</span>
@@ -1213,7 +1222,14 @@ function hierarchyPage() {
           </div>
           <div class="form-group">
             <label>${t('hierarchyName')}</label>
-            <input type="text" name="name" dir="ltr" required placeholder="${t('hierarchyNamePh')}" />
+            <select name="accountUser" id="hierarchyAccountSelect">
+              <option value="">${t('hierarchySelectAcc')}</option>
+              ${load('users').map(u => `<option value="${esc(u.u)}" data-uname="${esc(u.name)}">${esc(u.name)} (@${esc(u.u)})</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>${t('hierarchyCustomOpt')}</label>
+            <input type="text" name="name" id="hierarchyCustomName" dir="ltr" placeholder="${t('hierarchyCustomPh')}" />
           </div>
           <div class="form-actions">
             <button type="submit" class="btn btn-primary btn-full">
@@ -1228,15 +1244,36 @@ function hierarchyPage() {
 
 function bindHierarchy() {
   const hf = $('#hierarchyForm');
+  const accSel = $('#hierarchyAccountSelect');
+  const customInp = $('#hierarchyCustomName');
+  if (accSel && customInp) {
+    accSel.onchange = () => {
+      const opt = accSel.options[accSel.selectedIndex];
+      const uname = opt?.dataset?.uname || '';
+      if (uname) customInp.value = uname;
+    };
+  }
   if (hf) {
     hf.onsubmit = e => {
       e.preventDefault();
       const f = Object.fromEntries(new FormData(e.target));
       const level = Number(f.level);
       const rk = HIERARCHY_RANKS.find(x => x.level === level);
+      const accUser = (f.accountUser || '').trim();
+      const chosenName = (f.name || '').trim() || (accUser ? (load('users').find(u => u.u === accUser)?.name || '') : '');
+      if (!chosenName) return;
       const H = getHierarchy();
-      H.push({ id: uid(), level, rank: rk.key, name: f.name.trim() });
+      const newId = uid();
+      H.push({ id: newId, level, rank: rk.key, name: chosenName });
       save('db_hierarchy', H);
+      if (accUser) {
+        const U = load('users');
+        const targetAcc = U.find(u => u.u === accUser);
+        if (targetAcc) {
+          targetAcc.linkedHierarchyId = newId;
+          save('users', U);
+        }
+      }
       toast(t('toastSaved'));
       route();
     };
