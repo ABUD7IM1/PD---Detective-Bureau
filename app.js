@@ -1,13 +1,182 @@
 const $ = s => document.querySelector(s);
 const load = k => JSON.parse(localStorage.getItem(k) || '[]');
+const BACKUP_KEYS = ['users', 'reports', 'db_cases', 'db_tickets', 'db_hierarchy'];
+const BACKUP_STORAGE_KEY = 'db_backups';
+const MAX_BACKUPS = 12;
+let lastAutoBackupTs = 0;
+
+function collectBackupData() {
+  const data = {};
+  BACKUP_KEYS.forEach(k => {
+    try { data[k] = JSON.parse(localStorage.getItem(k) || '[]'); }
+    catch { data[k] = []; }
+  });
+  return data;
+}
+
+function getBackups() {
+  try { return JSON.parse(localStorage.getItem(BACKUP_STORAGE_KEY) || '[]'); }
+  catch { return []; }
+}
+
+function createBackupSnapshot(reason) {
+  const data = collectBackupData();
+  const snap = {
+    id: uid(),
+    time: nowStr(),
+    reason: reason || t('backupManualReason'),
+    counts: {
+      users: (data.users || []).length,
+      reports: (data.reports || []).length,
+      cases: (data.db_cases || []).length,
+      tickets: (data.db_tickets || []).length,
+      hierarchy: (data.db_hierarchy || []).length
+    },
+    data
+  };
+  let list = getBackups();
+  list.unshift(snap);
+  if (list.length > MAX_BACKUPS) list = list.slice(0, MAX_BACKUPS);
+  while (list.length > 0) {
+    try {
+      localStorage.setItem(BACKUP_STORAGE_KEY, JSON.stringify(list));
+      break;
+    } catch {
+      list.pop();
+    }
+  }
+  return snap;
+}
+
+function maybeAutoBackup() {
+  const now = Date.now();
+  if (now - lastAutoBackupTs > 5 * 60 * 1000) {
+    lastAutoBackupTs = now;
+    createBackupSnapshot(t('backupAutoEdit'));
+  }
+}
+
+function restoreBackupData(data) {
+  if (!data || typeof data !== 'object' || !Array.isArray(data.users)) {
+    alert(t('backupInvalidFile'));
+    return false;
+  }
+  createBackupSnapshot(t('backupPreRestore'));
+  BACKUP_KEYS.forEach(k => {
+    if (Array.isArray(data[k])) {
+      localStorage.setItem(k, JSON.stringify(data[k]));
+    }
+  });
+  toast(t('backupRestored'));
+  route();
+  return true;
+}
+
+function exportBackupJson() {
+  const payload = {
+    app: 'LSPD Detective Bureau',
+    exportedAt: new Date().toISOString(),
+    data: collectBackupData()
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  const stamp = new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', '-');
+  a.href = URL.createObjectURL(blob);
+  a.download = `Detective-Bureau-Backup-${stamp}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  toast(t('backupExported'));
+}
+
 const save = (k, v) => {
-  try { localStorage.setItem(k, JSON.stringify(v)); }
-  catch (e) { alert(t('storageFull')); throw e; }
+  try {
+    localStorage.setItem(k, JSON.stringify(v));
+    if (BACKUP_KEYS.includes(k)) maybeAutoBackup();
+  } catch (e) {
+    // إذا امتلأت المساحة نحذف أقدم نسخة احتياطية ونحاول مجدداً
+    const bk = getBackups();
+    if (bk.length > 1) {
+      bk.pop();
+      localStorage.setItem(BACKUP_STORAGE_KEY, JSON.stringify(bk));
+      try { localStorage.setItem(k, JSON.stringify(v)); return; } catch {}
+    }
+    alert(t('storageFull'));
+    throw e;
+  }
 };
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const fancy = n => `<span class="fancy">${esc(n)}</span>`;
+const nowStr = () => new Date().toLocaleString(getLang() === 'en' ? 'en-US' : 'ar-SA', { dateStyle: 'medium', timeStyle: 'short' });
+const initials = name => {
+  const parts = String(name || 'DB').trim().split(/\s+/).filter(Boolean);
+  return parts.length >= 2 ? (parts[0][0] + parts[1][0]).toUpperCase() : String(name || 'DB').slice(0, 2).toUpperCase();
+};
 const LOGO = 'assets/logo.jpg';
+
+// ---------- السلم الإداري الافتراضي (7 مستويات) ----------
+const HIERARCHY_RANKS = [
+  { level: 1, key: 'Police Chief', tier: 'tier-chief' },
+  { level: 2, key: 'Deputy Police Chief', tier: 'tier-chief' },
+  { level: 3, key: 'Detective Director', tier: 'tier-director' },
+  { level: 4, key: 'Detective Supervisor', tier: 'tier-supervisor' },
+  { level: 5, key: 'Detective |||', tier: 'tier-detective' },
+  { level: 6, key: 'Detective ||', tier: 'tier-detective' },
+  { level: 7, key: 'Detective |', tier: 'tier-detective' }
+];
+
+const DEFAULT_HIERARCHY = [
+  { id: 'h-chief', level: 1, rank: 'Police Chief', name: 'Abdullah Turki' },
+  { id: 'h-deputy', level: 2, rank: 'Deputy Police Chief', name: 'JAX lee' },
+  { id: 'h-dir', level: 3, rank: 'Detective Director', name: 'Nawaf Nasser' },
+  { id: 'h-sup1', level: 4, rank: 'Detective Supervisor', name: 'Jehad Basem' },
+  { id: 'h-sup2', level: 4, rank: 'Detective Supervisor', name: 'Jubran Albeshre' }
+];
+
+function getHierarchy() {
+  const stored = localStorage.getItem('db_hierarchy');
+  if (!stored) {
+    save('db_hierarchy', DEFAULT_HIERARCHY);
+    return [...DEFAULT_HIERARCHY];
+  }
+  try {
+    return JSON.parse(stored);
+  } catch {
+    return [...DEFAULT_HIERARCHY];
+  }
+}
+
+function getTicketRecipients() {
+  const H = getHierarchy();
+  const leaders = H.filter(x => x.level === 3 || x.level === 4);
+  if (leaders.length) {
+    return leaders.map(x => ({
+      id: `${x.rank} — ${x.name}`,
+      rank: x.rank,
+      name: x.name
+    }));
+  }
+  return [
+    { id: 'Detective Director — Nawaf Nasser', rank: 'Detective Director', name: 'Nawaf Nasser' },
+    { id: 'Detective Supervisor — Jehad Basem', rank: 'Detective Supervisor', name: 'Jehad Basem' },
+    { id: 'Detective Supervisor — Jubran Albeshre', rank: 'Detective Supervisor', name: 'Jubran Albeshre' }
+  ];
+}
+
+// ---------- إشعارات Toast ----------
+function toast(msg) {
+  const box = $('#toastContainer');
+  if (!box) return;
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = msg;
+  box.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.transition = 'opacity 0.25s';
+    setTimeout(() => el.remove(), 260);
+  }, 2400);
+}
 
 // ---------- الحسابات ----------
 async function hash(p) {
@@ -16,30 +185,131 @@ async function hash(p) {
     const b = await crypto.subtle.digest('SHA-256', data);
     return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
   }
-  let h = 5381; for (const c of data) h = ((h << 5) + h + c) >>> 0; return 'x' + h;
+  let h = 5381;
+  for (const c of data) h = ((h << 5) + h + c) >>> 0;
+  return 'x' + h;
 }
 async function initUsers() {
-  if (!load('users').length)
+  if (!load('users').length) {
     save('users', [{ u: 'admin', name: 'الإدارة', h: await hash('admin123'), role: 'admin' }]);
+  }
+  if (!localStorage.getItem('db_hierarchy')) {
+    save('db_hierarchy', DEFAULT_HIERARCHY);
+  }
 }
-const me = () => { const u = sessionStorage.getItem('me'); return u ? load('users').find(x => x.u === u) || null : null; };
+const me = () => {
+  const u = sessionStorage.getItem('me');
+  return u ? load('users').find(x => x.u === u) || null : null;
+};
 const isAdmin = () => me()?.role === 'admin';
-const canEdit = it => { const m = me(); return !!m && (m.role === 'admin' || it.owner === m.u); };
-
-// شاشة الدخول
-$('#splash').onclick = () => { $('#splash').classList.add('hide'); setTimeout(() => $('#splash').remove(), 700); };
-
-function renderNav() {
+const canEdit = it => {
   const m = me();
-  $('#nav').innerHTML = `<a href="#home" data-p="home">${t('navHome')}</a>` + (m ? `
-    <a href="#reports" data-p="reports">${t('navReports')}</a>
-    <a href="#achievements" data-p="achievements">${t('navAchievements')}</a>
-    ${m.role === 'admin' ? `<a href="#admin" data-p="admin">${t('navAdmin')}</a>` : ''}
-    <a href="#" id="logout">${t('navLogout')} (${esc(m.name)})</a>` : `<a href="#login" data-p="login">${t('navLogin')}</a>`) +
-    `<a href="#" id="langBtn">${t('langSwitch')}</a>`;
-  const lo = $('#logout');
-  if (lo) lo.onclick = e => { e.preventDefault(); sessionStorage.removeItem('me'); location.hash = '#home'; route(); };
-  $('#langBtn').onclick = e => { e.preventDefault(); setLang(getLang() === 'ar' ? 'en' : 'ar'); route(); };
+  return !!m && (m.role === 'admin' || it.owner === m.u);
+};
+
+// ---------- شاشة الدخول (Splash Gate) ----------
+function enterPortal() {
+  const splash = $('#splash');
+  const shell = $('#appShell');
+  if (shell) shell.classList.remove('is-locked');
+  if (splash) {
+    splash.classList.add('is-hidden');
+    setTimeout(() => splash.remove(), 420);
+  }
+  sessionStorage.setItem('db_entered', '1');
+}
+if (sessionStorage.getItem('db_entered') === '1') {
+  const sp = $('#splash');
+  if (sp) sp.remove();
+  const sh = $('#appShell');
+  if (sh) sh.classList.remove('is-locked');
+} else {
+  const sp = $('#splash');
+  if (sp) sp.onclick = enterPortal;
+}
+
+// ---------- أزرار اللغة والمظهر ----------
+document.querySelectorAll('#langSeg button').forEach(btn => {
+  btn.onclick = () => {
+    setLang(btn.dataset.lang);
+    route();
+  };
+});
+document.querySelectorAll('#themeSeg button').forEach(btn => {
+  btn.onclick = () => {
+    setTheme(btn.dataset.themeSet);
+  };
+});
+
+// ---------- القائمة الجانبية (Icon Rail) والشريط العلوي ----------
+function renderChrome(activePage) {
+  const m = me();
+  const mainGroup = $('#railMainGroup');
+  const bottomGroup = $('#railBottomGroup');
+  const authArea = $('#topbarAuthArea');
+
+  const railLink = (hash, pageKey, icon, label) => {
+    const isActive = activePage === pageKey ||
+      (pageKey === 'reports' && (activePage === 'new' || activePage === 'edit' || activePage === 'view')) ||
+      (pageKey === 'tickets' && activePage === 'ticket');
+    return `<a href="#${hash}" class="rail-btn ${isActive ? 'active' : ''}" data-p="${pageKey}">
+      <span><i class="fa-solid ${icon}" aria-hidden="true"></i></span>
+      <em>${label}</em>
+    </a>`;
+  };
+
+  if (mainGroup) {
+    mainGroup.innerHTML =
+      railLink('home', 'home', 'fa-house', t('navHome')) +
+      (m ? railLink('profile', 'profile', 'fa-user-shield', t('navProfile')) : '') +
+      (m ? railLink('reports', 'reports', 'fa-file-lines', t('navReports')) : '') +
+      (m ? railLink('new', 'new', 'fa-file-circle-plus', t('navNewReport')) : '') +
+      (m ? railLink('tickets', 'tickets', 'fa-ticket', t('navTickets')) : '') +
+      railLink('hierarchy', 'hierarchy', 'fa-sitemap', t('navHierarchy')) +
+      (m && m.role === 'admin' ? railLink('admin', 'admin', 'fa-gear', t('navAdmin')) : '');
+  }
+
+  if (bottomGroup) {
+    bottomGroup.innerHTML = m
+      ? `<button type="button" class="rail-btn rail-logout" id="railLogoutBtn">
+          <span><i class="fa-solid fa-power-off" aria-hidden="true"></i></span>
+          <em>${t('navLogout')}</em>
+        </button>`
+      : `<a href="#login" class="rail-btn ${activePage === 'login' ? 'active' : ''}" data-p="login">
+          <span><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i></span>
+          <em>${t('navLogin')}</em>
+        </a>`;
+  }
+
+  if (authArea) {
+    if (m) {
+      authArea.innerHTML = `
+        <a href="#profile" class="topbar-user-pill">
+          <span class="topbar-user-dot"></span>
+          <span>${esc(m.name)}</span>
+          <span class="topbar-role-badge ${m.role === 'admin' ? 'is-admin' : ''}">
+            ${m.role === 'admin' ? t('roleAdminShort') : t('roleUserShort')}
+          </span>
+        </a>`;
+    } else {
+      authArea.innerHTML = `
+        <span class="topbar-mode-hint">${t('guestMode')}</span>
+        <a href="#login" class="btn btn-primary btn-xs">
+          <i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i>
+          <span>${t('navLoginFull')}</span>
+        </a>`;
+    }
+  }
+
+  const lo = $('#railLogoutBtn');
+  if (lo) {
+    lo.onclick = () => {
+      sessionStorage.removeItem('me');
+      toast(t('toastLoggedOut'));
+      location.hash = '#home';
+      route();
+    };
+  }
 }
 
 // ---------- الصور ----------
@@ -51,7 +321,8 @@ function readImg(file) {
       im.onload = () => {
         const k = Math.min(1, 1000 / Math.max(im.width, im.height));
         const c = document.createElement('canvas');
-        c.width = im.width * k; c.height = im.height * k;
+        c.width = im.width * k;
+        c.height = im.height * k;
         c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
         res(c.toDataURL('image/jpeg', 0.75));
       };
@@ -64,83 +335,922 @@ function imgField(id, list) {
   const draw = () => {
     $('#pv-' + id).innerHTML = list.map((s, i) =>
       `<div class="pv"><img src="${s}"><span class="x" data-i="${i}">×</span></div>`).join('');
-    document.querySelectorAll(`#pv-${id} .x`).forEach(x => x.onclick = () => { list.splice(+x.dataset.i, 1); draw(); });
+    document.querySelectorAll(`#pv-${id} .x`).forEach(x => {
+      x.onclick = () => {
+        list.splice(+x.dataset.i, 1);
+        draw();
+      };
+    });
   };
   $('#in-' + id).onchange = async e => {
     for (const f of e.target.files) list.push(await readImg(f));
-    e.target.value = ''; draw();
+    e.target.value = '';
+    draw();
   };
   draw();
 }
-const imgHtml = id => `<input type="file" id="in-${id}" accept="image/*" multiple><div class="previews" id="pv-${id}"></div>`;
+const imgHtml = id => `
+  <div class="file-drop">
+    <input type="file" id="in-${id}" accept="image/*" multiple>
+    <div class="previews" id="pv-${id}"></div>
+  </div>`;
 
-// ---------- البطاقات ----------
+// ---------- بطاقة التقرير ----------
 const reportCard = r => `
-  <div class="card">
-    <span class="tag">${esc(r.type)}</span>
-    <h3 style="margin-top:10px">${fancy(r.investigator)}</h3>
-    <p>${esc((r.details || '').slice(0, 110))}${(r.details || '').length > 110 ? '...' : ''}</p>
-    ${r.detailsImgs?.[0] ? `<img class="th" src="${r.detailsImgs[0]}">` : ''}
-    <div class="row"><a class="btn" href="#view/${r.id}">${t('viewPdf')}</a>
-    ${canEdit(r) ? `<a class="btn sec" href="#edit/${r.id}">${t('edit')}</a><a class="btn red" data-del="${r.id}" href="javascript:void 0">${t('del')}</a>` : ''}</div>
-  </div>`;
-const achCard = a => `
-  <div class="card">
-    <h3>🏆 ${esc(a.title)}</h3>
-    ${a.person ? `<div>${fancy(a.person)}</div>` : ''}
-    <p>${esc(a.desc)}</p>
-    ${a.imgs?.[0] ? `<img class="th" src="${a.imgs[0]}">` : ''}
-    <small style="color:var(--muted)">${esc(a.date || '')}</small>
-    ${canEdit(a) ? `<div class="row"><a class="btn sec" href="#editA/${a.id}">${t('edit')}</a><a class="btn red" data-delA="${a.id}" href="javascript:void 0">${t('del')}</a></div>` : ''}
+  <div class="item-card">
+    <div class="item-card-top">
+      <span class="tag"><i class="fa-solid fa-folder-open" aria-hidden="true"></i> ${esc(r.type)}</span>
+      <span class="item-date">${esc(r.date || '')}</span>
+    </div>
+    <h3>${fancy(r.investigator)}</h3>
+    <p>${esc((r.details || '').slice(0, 120))}${(r.details || '').length > 120 ? '...' : ''}</p>
+    ${r.detailsImgs?.[0] ? `<img class="th" src="${r.detailsImgs[0]}" alt="">` : ''}
+    <div class="item-actions">
+      <a class="btn btn-primary btn-xs" href="#view/${r.id}">
+        <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>
+        <span>${t('viewPdf')}</span>
+      </a>
+      ${canEdit(r) ? `
+        <a class="btn btn-outline btn-xs" href="#edit/${r.id}">
+          <i class="fa-solid fa-pen" aria-hidden="true"></i>
+          <span>${t('edit')}</span>
+        </a>
+        <button type="button" class="btn btn-danger btn-xs" data-del="${r.id}">
+          <i class="fa-solid fa-trash" aria-hidden="true"></i>
+          <span>${t('del')}</span>
+        </button>` : ''}
+    </div>
   </div>`;
 
-// ---------- الصفحات ----------
+// ---------- الصفحة الرئيسية (بدون أبرز الإنجازات) ----------
 function home() {
-  const R = load('reports'), A = load('ach');
+  const R = load('reports');
+  const C = load('db_cases');
+  const H = getHierarchy();
+  const m = me();
+
+  const actionsHtml = m
+    ? `
+      <a class="btn btn-primary" href="#profile"><i class="fa-solid fa-user-shield" aria-hidden="true"></i><span>${t('profileTitle')}</span></a>
+      <a class="btn btn-outline" href="#new"><i class="fa-solid fa-file-circle-plus" aria-hidden="true"></i><span>${t('newReportBtn')}</span></a>
+      <a class="btn btn-outline" href="#tickets"><i class="fa-solid fa-ticket" aria-hidden="true"></i><span>${t('ticketsTitle')}</span></a>
+      <a class="btn btn-outline" href="#hierarchy"><i class="fa-solid fa-sitemap" aria-hidden="true"></i><span>${t('hierarchyTitle')}</span></a>
+      ${m.role === 'admin' ? `<a class="btn btn-outline" href="#admin"><i class="fa-solid fa-gear" aria-hidden="true"></i><span>${t('adminTitle')}</span></a>` : ''}
+    `
+    : `
+      <a class="btn btn-primary" href="#login"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i><span>${t('navLoginFull')}</span></a>
+      <a class="btn btn-outline" href="#hierarchy"><i class="fa-solid fa-sitemap" aria-hidden="true"></i><span>${t('hierarchyTitle')}</span></a>
+      <a class="btn btn-outline" href="#home" onclick="document.getElementById('homeReportsPanel')?.scrollIntoView({behavior:'smooth'});return false;"><i class="fa-solid fa-folder-open" aria-hidden="true"></i><span>${t('recentInvestigations')}</span></a>
+    `;
+
   return `
-  <div class="hero">
-    <img src="${LOGO}" alt="">
+  <div class="welcome-stage">
+    <div class="welcome-top">
+      <div class="hero-tile">
+        <div class="hero-bg" aria-hidden="true">
+          <img class="hero-img hero-img-night" src="assets/detective-night.jpg" alt="" />
+          <img class="hero-img hero-img-day" src="assets/detective-day.jpg" alt="" />
+        </div>
+        <div class="hero-shade" aria-hidden="true"></div>
+        <span class="dispatch">
+          <i class="dispatch-dot" aria-hidden="true"></i>
+          <span>${t('dispatchMsg')}</span>
+        </span>
+        <div class="hero-content">
+          <div class="welcome-logo-frame">
+            <img src="${LOGO}" alt="Detective Bureau" class="welcome-logo" />
+          </div>
+          <div class="hero-text">
+            <h1 class="welcome-title">${t('welcome')}</h1>
+            <p class="welcome-subtitle">${t('subtitle')}</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="welcome-actions">
+        ${actionsHtml}
+      </div>
+    </div>
+
+    <div class="welcome-stats-strip">
+      <div class="stat-mini-card">
+        <span class="stat-mini-label"><i class="fa-solid fa-file-lines" aria-hidden="true"></i> ${t('statReport')}</span>
+        <strong class="stat-mini-val">${R.length}</strong>
+      </div>
+      <div class="stat-mini-card">
+        <span class="stat-mini-label"><i class="fa-solid fa-briefcase" aria-hidden="true"></i> ${t('statCases')}</span>
+        <strong class="stat-mini-val">${C.length}</strong>
+      </div>
+      <div class="stat-mini-card">
+        <span class="stat-mini-label"><i class="fa-solid fa-sitemap" aria-hidden="true"></i> ${t('statHierarchy')}</span>
+        <strong class="stat-mini-val">${H.length}</strong>
+      </div>
+      <div class="stat-mini-card">
+        <span class="stat-mini-label"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> ${t('statStatus')}</span>
+        <strong class="stat-mini-val" style="font-size:1.3rem;">${m ? esc(m.name) : t('statGuestVal')}</strong>
+      </div>
+    </div>
+
+    <section class="panel-card" id="homeReportsPanel">
+      <div class="panel-header">
+        <h3><i class="fa-solid fa-folder-open" aria-hidden="true"></i> ${t('recentInvestigations')}</h3>
+        ${m ? `<a class="btn btn-primary btn-xs" href="#new"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${t('newReportBtn')}</a>` : `<span class="panel-tag">${R.length}</span>`}
+      </div>
+      ${R.length
+        ? `<div class="cards-grid">${R.slice().reverse().map(reportCard).join('')}</div>`
+        : `<div class="empty-state"><i class="fa-solid fa-folder-open" aria-hidden="true"></i><span>${t('noInvestigations')}</span></div>`}
+    </section>
+  </div>`;
+}
+
+// ---------- الملف الشخصي + ملف القضايا المستلمة + التحقيقات التي أجراها ----------
+let activeProfileTab = 'cases';
+let editingCaseId = null;
+
+function resolveProfilePerson(targetKey) {
+  const users = load('users');
+  const H = getHierarchy();
+  const m = me();
+  if (!targetKey && m) {
+    const hMatch = H.find(x => x.name.toLowerCase() === m.name.toLowerCase());
+    return { key: m.u, name: m.name, username: m.u, rank: hMatch ? hMatch.rank : (m.role === 'admin' ? t('roleAdminShort') : t('roleUserShort')), isSelf: true };
+  }
+  const decoded = decodeURIComponent(targetKey || '');
+  const uMatch = users.find(x => x.u === decoded || x.name.toLowerCase() === decoded.toLowerCase());
+  const hMatch = H.find(x => x.id === decoded || x.name.toLowerCase() === decoded.toLowerCase());
+  if (uMatch) {
+    const h2 = H.find(x => x.name.toLowerCase() === uMatch.name.toLowerCase());
+    return { key: uMatch.u, name: uMatch.name, username: uMatch.u, rank: h2 ? h2.rank : (uMatch.role === 'admin' ? t('roleAdminShort') : t('roleUserShort')), isSelf: !!m && m.u === uMatch.u };
+  }
+  if (hMatch) {
+    return { key: 'name:' + hMatch.name.toLowerCase(), name: hMatch.name, username: '', rank: hMatch.rank, isSelf: !!m && m.name.toLowerCase() === hMatch.name.toLowerCase() };
+  }
+  return m
+    ? { key: m.u, name: m.name, username: m.u, rank: m.role === 'admin' ? t('roleAdminShort') : t('roleUserShort'), isSelf: true }
+    : null;
+}
+
+function caseStatusTag(st) {
+  if (st === 'closed') return `<span class="tag tag-green"><i class="fa-solid fa-circle-check"></i> ${t('caseStatusClosed')}</span>`;
+  if (st === 'referred') return `<span class="tag tag-amber"><i class="fa-solid fa-share"></i> ${t('caseStatusReferred')}</span>`;
+  return `<span class="tag"><i class="fa-solid fa-magnifying-glass"></i> ${t('caseStatusOpen')}</span>`;
+}
+
+function profilePage(targetKey) {
+  const person = resolveProfilePerson(targetKey);
+  if (!person) return login();
+  const m = me();
+  const canManageCases = !!m && (isAdmin() || person.isSelf);
+
+  const allCases = load('db_cases');
+  const personCases = allCases.filter(c =>
+    c.personKey === person.key ||
+    (c.personName && c.personName.toLowerCase() === person.name.toLowerCase())
+  );
+
+  const allReports = load('reports');
+  const personReports = allReports.filter(r =>
+    (person.username && r.owner === person.username) ||
+    (r.investigator && r.investigator.trim().toLowerCase() === person.name.trim().toLowerCase())
+  );
+
+  const editObj = editingCaseId ? personCases.find(c => c.id === editingCaseId) : null;
+
+  return `
+  <div class="page-header">
     <div>
-      <h1>${t('welcome')}</h1>
-      <div style="color:var(--muted)">${t('subtitle')}</div>
-      <div class="stats">
-        <div class="stat"><b>${R.length}</b>${t('statReport')}</div>
-        <div class="stat"><b>${A.length}</b>${t('statAch')}</div>
+      <div class="breadcrumbs">
+        <a class="crumb-link" href="#home">${t('navHome')}</a>
+        <span>/</span>
+        <span>${t('profileTitle')}</span>
+      </div>
+      <h2 class="page-title">${t('profileTitle')}</h2>
+    </div>
+    ${m ? `<div class="header-actions"><a class="btn btn-primary btn-sm" href="#new"><i class="fa-solid fa-file-circle-plus"></i> ${t('newReportBtn')}</a></div>` : ''}
+  </div>
+
+  <div class="pf-hero">
+    <div class="pf-hero-glow" aria-hidden="true"></div>
+    <div class="pf-avatar">${esc(initials(person.name))}</div>
+    <div class="pf-identity">
+      <span class="pf-kicker" dir="ltr">LSPD • DETECTIVE BUREAU FILE</span>
+      <h2 class="pf-name">${esc(person.name)}</h2>
+      <div class="pf-chips">
+        <span class="tag"><i class="fa-solid fa-shield-halved"></i> ${esc(person.rank)}</span>
+        ${person.username ? `<span class="tag tag-muted" dir="ltr">@${esc(person.username)}</span>` : ''}
+        <span class="tag tag-green"><i class="fa-solid fa-briefcase"></i> ${t('statMyCases')}: ${personCases.length}</span>
+        <span class="tag"><i class="fa-solid fa-file-lines"></i> ${t('statMyReports')}: ${personReports.length}</span>
       </div>
     </div>
   </div>
-  <h2>${t('recentInvestigations')}</h2>
-  ${R.length ? `<div class="grid">${R.slice().reverse().map(reportCard).join('')}</div>` : `<div class="empty">${t('noInvestigations')}</div>`}
-  ${me() ? `<div class="row"><a class="btn" href="#new">${t('newReportBtn')}</a></div>` : ''}
-  <h2>${t('topAchievements')}</h2>
-  ${A.length ? `<div class="grid">${A.slice().reverse().map(achCard).join('')}</div>` : `<div class="empty">${t('noAchievements')}</div>`}`;
+
+  <div class="pf-tabs" role="tablist">
+    <button type="button" class="pf-tab ${activeProfileTab === 'cases' ? 'active' : ''}" data-pftab="cases">
+      <i class="fa-solid fa-briefcase" aria-hidden="true"></i>
+      <span>${t('profileCasesTab')} (${personCases.length})</span>
+    </button>
+    <button type="button" class="pf-tab ${activeProfileTab === 'reports' ? 'active' : ''}" data-pftab="reports">
+      <i class="fa-solid fa-file-lines" aria-hidden="true"></i>
+      <span>${t('profileInvestigationsTab')} (${personReports.length})</span>
+    </button>
+  </div>
+
+  ${activeProfileTab === 'cases' ? `
+    <div class="${canManageCases ? 'workspace-grid' : ''}">
+      ${canManageCases ? `
+        <div class="panel-card">
+          <div class="panel-header">
+            <h3><i class="fa-solid fa-folder-plus" aria-hidden="true"></i> ${editObj ? t('editCaseTitle') : t('addCaseTitle')}</h3>
+          </div>
+          <form id="caseForm" class="styled-form">
+            <div class="form-group">
+              <label>${t('caseTitle')}</label>
+              <input type="text" name="title" required value="${esc(editObj?.title || '')}" placeholder="${t('caseTitlePh')}" />
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>${t('caseCode')}</label>
+                <input type="text" name="code" required value="${esc(editObj?.code || '')}" placeholder="${t('caseCodePh')}" />
+              </div>
+              <div class="form-group">
+                <label>${t('caseStatus')}</label>
+                <select name="status">
+                  <option value="open" ${(!editObj || editObj.status === 'open') ? 'selected' : ''}>${t('caseStatusOpen')}</option>
+                  <option value="referred" ${editObj?.status === 'referred' ? 'selected' : ''}>${t('caseStatusReferred')}</option>
+                  <option value="closed" ${editObj?.status === 'closed' ? 'selected' : ''}>${t('caseStatusClosed')}</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>${t('caseSuspects')}</label>
+              <input type="text" name="suspects" value="${esc(editObj?.suspects || '')}" />
+            </div>
+            <div class="form-group">
+              <label>${t('caseNotes')}</label>
+              <textarea name="notes">${esc(editObj?.notes || '')}</textarea>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">
+                <i class="fa-solid fa-floppy-disk"></i>
+                <span>${t('saveCase')}</span>
+              </button>
+              ${editObj ? `<button type="button" id="cancelEditCaseBtn" class="btn btn-outline">${t('cancel')}</button>` : ''}
+            </div>
+          </form>
+        </div>` : ''}
+
+      <div class="panel-card">
+        <div class="panel-header">
+          <h3><i class="fa-solid fa-briefcase" aria-hidden="true"></i> ${t('profileCasesTab')}</h3>
+          <span class="panel-tag">${personCases.length}</span>
+        </div>
+        ${personCases.length
+          ? `<div class="cards-grid">${personCases.slice().reverse().map(c => `
+              <div class="item-card">
+                <div class="item-card-top">
+                  ${caseStatusTag(c.status)}
+                  <span class="item-date">${esc(c.date || '')}</span>
+                </div>
+                <h3>${esc(c.title)}</h3>
+                <div class="item-date" style="color:var(--accent-bright);font-weight:800;">${esc(c.code)}</div>
+                ${c.suspects ? `<p><strong>${t('relatedPeopleShort')}:</strong> ${esc(c.suspects)}</p>` : ''}
+                ${c.notes ? `<p>${esc(c.notes)}</p>` : ''}
+                ${canManageCases ? `
+                  <div class="item-actions">
+                    <button type="button" class="btn btn-outline btn-xs" data-editcase="${c.id}"><i class="fa-solid fa-pen"></i> ${t('edit')}</button>
+                    <button type="button" class="btn btn-danger btn-xs" data-delcase="${c.id}"><i class="fa-solid fa-trash"></i> ${t('del')}</button>
+                  </div>` : ''}
+              </div>`).join('')}</div>`
+          : `<div class="empty-state"><i class="fa-solid fa-briefcase" aria-hidden="true"></i><span>${t('noCases')}</span></div>`}
+      </div>
+    </div>
+  ` : `
+    <div class="panel-card">
+      <div class="panel-header">
+        <h3><i class="fa-solid fa-file-lines" aria-hidden="true"></i> ${t('profileInvestigationsTab')}</h3>
+        <span class="panel-tag">${personReports.length}</span>
+      </div>
+      ${personReports.length
+        ? `<div class="cards-grid">${personReports.slice().reverse().map(reportCard).join('')}</div>`
+        : `<div class="empty-state"><i class="fa-solid fa-folder-open" aria-hidden="true"></i><span>${t('noInvestigations')}</span></div>`}
+    </div>
+  `}`;
 }
 
+function bindProfile(targetKey) {
+  const person = resolveProfilePerson(targetKey);
+  if (!person) return;
+
+  document.querySelectorAll('[data-pftab]').forEach(btn => {
+    btn.onclick = () => {
+      activeProfileTab = btn.dataset.pftab;
+      editingCaseId = null;
+      route();
+    };
+  });
+
+  const cf = $('#caseForm');
+  if (cf) {
+    cf.onsubmit = e => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target));
+      const list = load('db_cases');
+      if (editingCaseId) {
+        const target = list.find(x => x.id === editingCaseId);
+        if (target) Object.assign(target, f);
+        editingCaseId = null;
+      } else {
+        list.push({
+          id: uid(),
+          personKey: person.key,
+          personName: person.name,
+          owner: me().u,
+          date: new Date().toLocaleDateString('ar-SA'),
+          ...f
+        });
+      }
+      save('db_cases', list);
+      toast(t('toastSaved'));
+      route();
+    };
+  }
+
+  const cancelBtn = $('#cancelEditCaseBtn');
+  if (cancelBtn) {
+    cancelBtn.onclick = () => {
+      editingCaseId = null;
+      route();
+    };
+  }
+
+  document.querySelectorAll('[data-editcase]').forEach(b => {
+    b.onclick = () => {
+      editingCaseId = b.dataset.editcase;
+      route();
+    };
+  });
+
+  document.querySelectorAll('[data-delcase]').forEach(b => {
+    b.onclick = () => {
+      if (confirm(t('confirmDelCase'))) {
+        createBackupSnapshot(t('backupPreDelete'));
+        save('db_cases', load('db_cases').filter(x => x.id !== b.dataset.delcase));
+        toast(t('toastDeleted'));
+        route();
+      }
+    };
+  });
+}
+
+// ---------- قسم التذاكر ولوقات التذاكر (للمسجلين فقط) ----------
+let activeTicketsTab = 'list';
+let selectedTicketId = null;
+
+function ticketStatusBadge(st) {
+  if (st === 'closed') return `<span class="tag tag-muted"><i class="fa-solid fa-lock"></i> ${t('ticketStatusClosed')}</span>`;
+  if (st === 'review') return `<span class="tag tag-amber"><i class="fa-solid fa-clock"></i> ${t('ticketStatusReview')}</span>`;
+  return `<span class="tag tag-green"><i class="fa-solid fa-circle-dot"></i> ${t('ticketStatusOpen')}</span>`;
+}
+
+function ticketPrioBadge(pr) {
+  if (pr === 'urgent') return `<span class="tag tag-red">${t('prioUrgent')}</span>`;
+  if (pr === 'high') return `<span class="tag tag-amber">${t('prioHigh')}</span>`;
+  return `<span class="tag">${t('prioNormal')}</span>`;
+}
+
+function ticketsPage() {
+  const m = me();
+  if (!m) return login();
+
+  const recipients = getTicketRecipients();
+  const allTickets = load('db_tickets');
+  // يظهر للأدمن والقيادة جميع التذاكر، وللمحقق تذاكره (والموجهة له)
+  const visibleTickets = isAdmin()
+    ? allTickets
+    : allTickets.filter(tk => tk.owner === m.u || (tk.recipient || '').toLowerCase().includes(m.name.toLowerCase()));
+
+  const selected = selectedTicketId ? visibleTickets.find(x => x.id === selectedTicketId) : null;
+
+  // جمع جميع اللوقات للعرض في أرشيف اللوقات
+  const allLogs = [];
+  visibleTickets.forEach(tk => {
+    (tk.logs || []).forEach(lg => {
+      allLogs.push({
+        ticketId: tk.code,
+        ticketSubject: tk.subject,
+        recipient: tk.recipient,
+        status: tk.status,
+        ...lg
+      });
+    });
+  });
+  allLogs.reverse();
+
+  return `
+  <div class="page-header">
+    <div>
+      <div class="breadcrumbs">
+        <a class="crumb-link" href="#home">${t('navHome')}</a>
+        <span>/</span>
+        <span>${t('navTickets')}</span>
+      </div>
+      <h2 class="page-title">${t('ticketsTitle')}</h2>
+    </div>
+  </div>
+
+  <div class="pf-tabs" role="tablist">
+    <button type="button" class="pf-tab ${activeTicketsTab === 'list' ? 'active' : ''}" data-tktab="list">
+      <i class="fa-solid fa-ticket" aria-hidden="true"></i>
+      <span>${t('ticketsTabActive')} (${visibleTickets.length})</span>
+    </button>
+    <button type="button" class="pf-tab ${activeTicketsTab === 'logs' ? 'active' : ''}" data-tktab="logs">
+      <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
+      <span>${t('ticketsTabLogs')} (${allLogs.length})</span>
+    </button>
+  </div>
+
+  ${activeTicketsTab === 'list' ? `
+    <div class="workspace-grid">
+      <div class="panel-card">
+        <div class="panel-header">
+          <h3><i class="fa-solid fa-plus-circle" aria-hidden="true"></i> ${t('openTicketTitle')}</h3>
+        </div>
+        <form id="ticketForm" class="styled-form">
+          <div class="form-group">
+            <label>${t('ticketTo')}</label>
+            <select name="recipient" required>
+              ${recipients.map(r => `<option value="${esc(r.id)}">${esc(r.rank)} — ${esc(r.name)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label>${t('ticketSubject')}</label>
+              <input type="text" name="subject" required placeholder="${t('ticketSubjectPh')}" />
+            </div>
+            <div class="form-group">
+              <label>${t('ticketPriority')}</label>
+              <select name="priority">
+                <option value="normal">${t('prioNormal')}</option>
+                <option value="high">${t('prioHigh')}</option>
+                <option value="urgent">${t('prioUrgent')}</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>${t('ticketBody')}</label>
+            <textarea name="body" required></textarea>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary btn-full">
+              <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
+              <span>${t('ticketSubmit')}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-header">
+          <h3><i class="fa-solid fa-inbox" aria-hidden="true"></i> ${t('ticketsListTitle')}</h3>
+          <span class="panel-tag">${visibleTickets.length}</span>
+        </div>
+        ${visibleTickets.length
+          ? `<div class="tk-log-list">${visibleTickets.slice().reverse().map(tk => `
+              <div class="item-card" style="padding:14px;cursor:pointer;${selected && selected.id === tk.id ? 'border-color:var(--accent-bright);box-shadow:0 0 0 1px var(--accent-bright);' : ''}" data-opentk="${tk.id}">
+                <div class="item-card-top">
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                    <span class="tag tag-muted" dir="ltr">${esc(tk.code)}</span>
+                    ${ticketStatusBadge(tk.status)}
+                    ${ticketPrioBadge(tk.priority)}
+                  </div>
+                  <span class="item-date">${esc(tk.createdAt)}</span>
+                </div>
+                <h3 style="font-size:1.02rem;">${esc(tk.subject)}</h3>
+                <div class="tk-log-meta">
+                  <strong>${t('ticketRecipientLabel')}:</strong> <span dir="ltr">${esc(tk.recipient)}</span> •
+                  <strong>${t('ticketCreatedBy')}:</strong> ${esc(tk.ownerName)}
+                </div>
+              </div>`).join('')}</div>`
+          : `<div class="empty-state"><i class="fa-solid fa-ticket" aria-hidden="true"></i><span>${t('noTickets')}</span></div>`}
+      </div>
+    </div>
+
+    ${selected ? `
+      <div class="panel-card" style="margin-top:20px;" id="ticketDetailPanel">
+        <div class="panel-header">
+          <div>
+            <h3><i class="fa-solid fa-comments" aria-hidden="true"></i> <span dir="ltr">${esc(selected.code)}</span> — ${esc(selected.subject)}</h3>
+            <div class="tk-log-meta" style="margin-top:4px;">
+              ${t('ticketRecipientLabel')}: <strong dir="ltr">${esc(selected.recipient)}</strong> • ${t('ticketCreatedBy')}: <strong>${esc(selected.ownerName)}</strong>
+            </div>
+          </div>
+          <div class="header-actions">
+            ${ticketStatusBadge(selected.status)}
+            ${selected.status !== 'closed'
+              ? `<button type="button" class="btn btn-outline btn-xs" id="tkReviewBtn">${t('ticketStatusReview')}</button>
+                 <button type="button" class="btn btn-danger btn-xs" id="tkCloseBtn"><i class="fa-solid fa-lock"></i> ${t('ticketClose')}</button>`
+              : `<button type="button" class="btn btn-primary btn-xs" id="tkReopenBtn"><i class="fa-solid fa-lock-open"></i> ${t('ticketReopen')}</button>`}
+          </div>
+        </div>
+
+        <div class="tk-thread">
+          ${(selected.messages || []).map(msg => `
+            <div class="tk-msg ${msg.isAdmin ? 'is-staff' : ''}">
+              <div class="tk-msg-head">
+                <strong>${esc(msg.sender)}</strong>
+                <span class="item-date">${esc(msg.time)}</span>
+              </div>
+              <p class="tk-msg-body">${esc(msg.text)}</p>
+            </div>`).join('')}
+        </div>
+
+        ${selected.status !== 'closed' ? `
+          <form id="tkReplyForm" class="styled-form" style="margin-top:10px;">
+            <div class="form-group">
+              <textarea name="reply" required placeholder="${t('ticketReplyPh')}" style="min-height:80px;"></textarea>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary btn-sm"><i class="fa-solid fa-reply"></i> ${t('ticketSendReply')}</button>
+            </div>
+          </form>` : ''}
+
+        <div style="margin-top:22px;padding-top:14px;border-top:1px dashed var(--border-subtle);">
+          <h4 style="margin:0 0 10px;color:var(--accent-bright);font-size:.95rem;">
+            <i class="fa-solid fa-clock-rotate-left"></i> ${t('ticketViewLogs')}
+          </h4>
+          <div class="tk-log-list">
+            ${(selected.logs || []).slice().reverse().map(lg => `
+              <div class="tk-log-row">
+                <div class="tk-log-main">
+                  <strong>${esc(lg.action)}</strong>
+                  <span class="tk-log-meta">${esc(lg.actor)} ${lg.note ? '— ' + esc(lg.note) : ''}</span>
+                </div>
+                <span class="item-date">${esc(lg.time)}</span>
+              </div>`).join('')}
+          </div>
+        </div>
+      </div>` : ''}
+  ` : `
+    <div class="panel-card">
+      <div class="panel-header">
+        <h3><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> ${t('ticketLogsArchive')}</h3>
+        <input type="search" id="tkLogsSearch" class="compact-input search-bar" placeholder="${t('ticketLogsSearchPh')}" />
+      </div>
+      <div id="tkLogsContainer">
+        ${renderTicketLogsRows(allLogs)}
+      </div>
+    </div>
+  `}`;
+}
+
+function renderTicketLogsRows(logs) {
+  if (!logs.length) {
+    return `<div class="empty-state"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i><span>${t('noTicketLogs')}</span></div>`;
+  }
+  return `<div class="tk-log-list">${logs.map(lg => `
+    <div class="tk-log-row">
+      <div class="tk-log-main">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <span class="tag tag-muted" dir="ltr">${esc(lg.ticketId)}</span>
+          <strong>${esc(lg.action)}</strong>
+          ${ticketStatusBadge(lg.status)}
+        </div>
+        <span class="tk-log-meta">
+          ${esc(lg.ticketSubject)} • ${esc(lg.actor)} • <span dir="ltr">${esc(lg.recipient)}</span>
+          ${lg.note ? ' — ' + esc(lg.note) : ''}
+        </span>
+      </div>
+      <span class="item-date">${esc(lg.time)}</span>
+    </div>`).join('')}</div>`;
+}
+
+function bindTickets() {
+  const m = me();
+  if (!m) return;
+
+  document.querySelectorAll('[data-tktab]').forEach(btn => {
+    btn.onclick = () => {
+      activeTicketsTab = btn.dataset.tktab;
+      route();
+    };
+  });
+
+  const tf = $('#ticketForm');
+  if (tf) {
+    tf.onsubmit = e => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target));
+      const list = load('db_tickets');
+      const code = 'TK-' + String(list.length + 101);
+      const time = nowStr();
+      const tk = {
+        id: uid(),
+        code,
+        owner: m.u,
+        ownerName: m.name,
+        recipient: f.recipient,
+        subject: f.subject.trim(),
+        priority: f.priority,
+        status: 'open',
+        createdAt: time,
+        messages: [{ sender: m.name, isAdmin: isAdmin(), time, text: f.body.trim() }],
+        logs: [{ time, actor: m.name, action: t('logOpened'), note: f.recipient }]
+      };
+      list.push(tk);
+      save('db_tickets', list);
+      selectedTicketId = tk.id;
+      toast(t('toastTicketCreated'));
+      route();
+    };
+  }
+
+  document.querySelectorAll('[data-opentk]').forEach(el => {
+    el.onclick = () => {
+      selectedTicketId = el.dataset.opentk;
+      route();
+      setTimeout(() => $('#ticketDetailPanel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+    };
+  });
+
+  const rf = $('#tkReplyForm');
+  if (rf && selectedTicketId) {
+    rf.onsubmit = e => {
+      e.preventDefault();
+      const txt = new FormData(e.target).get('reply').trim();
+      if (!txt) return;
+      const list = load('db_tickets');
+      const tk = list.find(x => x.id === selectedTicketId);
+      if (!tk) return;
+      const time = nowStr();
+      tk.messages.push({ sender: m.name, isAdmin: isAdmin(), time, text: txt });
+      tk.logs.push({ time, actor: m.name, action: t('logReply'), note: txt.slice(0, 70) });
+      save('db_tickets', list);
+      toast(t('toastReplyAdded'));
+      route();
+    };
+  }
+
+  const updateTkStatus = (newStatus, logKey) => {
+    const list = load('db_tickets');
+    const tk = list.find(x => x.id === selectedTicketId);
+    if (!tk) return;
+    tk.status = newStatus;
+    tk.logs.push({ time: nowStr(), actor: m.name, action: t(logKey), note: '' });
+    save('db_tickets', list);
+    toast(t('toastSaved'));
+    route();
+  };
+
+  if ($('#tkCloseBtn')) $('#tkCloseBtn').onclick = () => updateTkStatus('closed', 'logClosed');
+  if ($('#tkReopenBtn')) $('#tkReopenBtn').onclick = () => updateTkStatus('open', 'logReopened');
+  if ($('#tkReviewBtn')) $('#tkReviewBtn').onclick = () => updateTkStatus('review', 'logReview');
+
+  const logSearch = $('#tkLogsSearch');
+  if (logSearch) {
+    logSearch.oninput = () => {
+      const q = logSearch.value.trim().toLowerCase();
+      const allTickets = load('db_tickets');
+      const visibleTickets = isAdmin()
+        ? allTickets
+        : allTickets.filter(tk => tk.owner === m.u || (tk.recipient || '').toLowerCase().includes(m.name.toLowerCase()));
+      const logs = [];
+      visibleTickets.forEach(tk => {
+        (tk.logs || []).forEach(lg => {
+          logs.push({ ticketId: tk.code, ticketSubject: tk.subject, recipient: tk.recipient, status: tk.status, ...lg });
+        });
+      });
+      const filtered = logs.reverse().filter(lg =>
+        !q ||
+        lg.ticketId.toLowerCase().includes(q) ||
+        lg.ticketSubject.toLowerCase().includes(q) ||
+        lg.actor.toLowerCase().includes(q) ||
+        lg.action.toLowerCase().includes(q) ||
+        lg.recipient.toLowerCase().includes(q) ||
+        (lg.note || '').toLowerCase().includes(q)
+      );
+      $('#tkLogsContainer').innerHTML = renderTicketLogsRows(filtered);
+    };
+  }
+}
+
+// ---------- السلم الإداري (شجرة إدارية مع إضافة وحذف) ----------
+function hierarchyPage() {
+  const H = getHierarchy();
+  const adminMode = isAdmin();
+
+  const treeHtml = HIERARCHY_RANKS.map((rk, idx) => {
+    const members = H.filter(x => x.level === rk.level);
+    return `
+      <div class="tree-level">
+        ${idx > 0 ? '<div class="tree-connector" aria-hidden="true"></div>' : ''}
+        <div class="tree-level-label" dir="ltr">${esc(rk.key)}</div>
+        <div class="tree-nodes ${members.length > 1 ? 'has-multiple' : ''}">
+          ${members.length
+            ? members.map(mb => `
+                <div class="tree-node ${rk.tier}">
+                  <span class="tree-node-rank" dir="ltr">${esc(rk.key)}</span>
+                  <div class="tree-node-name" dir="ltr">${esc(mb.name)}</div>
+                  <div class="tree-node-actions">
+                    <a class="btn btn-outline btn-xs" href="#profile/${encodeURIComponent(mb.name)}">
+                      <i class="fa-solid fa-id-card" aria-hidden="true"></i>
+                      <span>${t('viewProfile')}</span>
+                    </a>
+                    ${adminMode ? `
+                      <button type="button" class="btn btn-danger btn-xs" data-delh="${mb.id}" title="${t('del')}">
+                        <i class="fa-solid fa-trash" aria-hidden="true"></i>
+                      </button>` : ''}
+                  </div>
+                </div>`).join('')
+            : `<div class="tree-node ${rk.tier}" style="opacity:.72;border-style:dashed;">
+                <span class="tree-node-rank" dir="ltr">${esc(rk.key)}</span>
+                <span class="tree-node-empty">${t('rankVacant')}</span>
+              </div>`}
+        </div>
+      </div>`;
+  }).join('');
+
+  return `
+  <div class="page-header">
+    <div>
+      <div class="breadcrumbs">
+        <a class="crumb-link" href="#home">${t('navHome')}</a>
+        <span>/</span>
+        <span>${t('navHierarchy')}</span>
+      </div>
+      <h2 class="page-title">${t('hierarchyTitle')}</h2>
+    </div>
+    ${adminMode ? `
+      <div class="header-actions">
+        <button type="button" id="resetHierarchyBtn" class="btn btn-outline btn-sm">
+          <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
+          <span>${t('hierarchyReset')}</span>
+        </button>
+      </div>` : ''}
+  </div>
+
+  <div class="${adminMode ? 'workspace-grid' : ''}" style="${adminMode ? 'grid-template-columns:minmax(0,1.55fr) minmax(0,.85fr);' : ''}">
+    <div class="panel-card">
+      <div class="panel-header">
+        <h3><i class="fa-solid fa-sitemap" aria-hidden="true"></i> ${t('hierarchyTreeTitle')}</h3>
+        <span class="panel-tag" dir="ltr">Detective Bureau</span>
+      </div>
+      <div class="org-tree">${treeHtml}</div>
+    </div>
+
+    ${adminMode ? `
+      <div class="panel-card">
+        <div class="panel-header">
+          <h3><i class="fa-solid fa-user-plus" aria-hidden="true"></i> ${t('hierarchyAddTitle')}</h3>
+        </div>
+        <form id="hierarchyForm" class="styled-form">
+          <div class="form-group">
+            <label>${t('hierarchyRank')}</label>
+            <select name="level" dir="ltr" required>
+              ${HIERARCHY_RANKS.map(rk => `<option value="${rk.level}">${esc(rk.key)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>${t('hierarchyName')}</label>
+            <input type="text" name="name" dir="ltr" required placeholder="${t('hierarchyNamePh')}" />
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary btn-full">
+              <i class="fa-solid fa-plus" aria-hidden="true"></i>
+              <span>${t('hierarchyAddBtn')}</span>
+            </button>
+          </div>
+        </form>
+      </div>` : ''}
+  </div>`;
+}
+
+function bindHierarchy() {
+  const hf = $('#hierarchyForm');
+  if (hf) {
+    hf.onsubmit = e => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target));
+      const level = Number(f.level);
+      const rk = HIERARCHY_RANKS.find(x => x.level === level);
+      const H = getHierarchy();
+      H.push({ id: uid(), level, rank: rk.key, name: f.name.trim() });
+      save('db_hierarchy', H);
+      toast(t('toastSaved'));
+      route();
+    };
+  }
+  document.querySelectorAll('[data-delh]').forEach(b => {
+    b.onclick = () => {
+      if (confirm(t('confirmDelHierarchy'))) {
+        createBackupSnapshot(t('backupPreDelete'));
+        save('db_hierarchy', getHierarchy().filter(x => x.id !== b.dataset.delh));
+        toast(t('toastDeleted'));
+        route();
+      }
+    };
+  });
+  const resetBtn = $('#resetHierarchyBtn');
+  if (resetBtn) {
+    resetBtn.onclick = () => {
+      if (confirm(t('confirmResetHierarchy'))) {
+        createBackupSnapshot(t('backupPreDelete'));
+        save('db_hierarchy', DEFAULT_HIERARCHY);
+        toast(t('toastSaved'));
+        route();
+      }
+    };
+  }
+}
+
+// ---------- تسجيل الدخول ----------
 function login() {
-  return `<h2>${t('loginTitle')}</h2>
-  <form id="lf" style="max-width:420px">
-    <label>${t('username')}</label><input type="text" name="u" required autocomplete="username">
-    <label>${t('password')}</label><input type="password" name="p" required autocomplete="current-password">
-    <div id="err" style="color:#ff6b5b;margin-top:10px"></div>
-    <div class="row"><button class="btn">${t('enter')}</button></div>
-  </form>`;
+  return `
+  <div class="login-section-wrap">
+    <div class="login-card">
+      <div class="login-logo-wrap">
+        <img src="${LOGO}" alt="Detective Bureau" class="login-logo-img" />
+      </div>
+      <h2 class="login-title">${t('loginTitle')}</h2>
+      <p class="login-sub">${t('loginSub')}</p>
+      <form id="lf" class="styled-form">
+        <div class="form-group">
+          <label>${t('username')}</label>
+          <input type="text" name="u" dir="ltr" required autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label>${t('password')}</label>
+          <input type="password" name="p" dir="ltr" required autocomplete="current-password" />
+        </div>
+        <div id="err" class="login-error"></div>
+        <button type="submit" class="btn btn-primary btn-full">${t('enter')}</button>
+      </form>
+    </div>
+  </div>`;
 }
 function bindLogin() {
   $('#lf').onsubmit = async e => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));
     const u = load('users').find(x => x.u === f.u.trim());
-    if (!u || u.h !== await hash(f.p)) { $('#err').textContent = t('loginErr'); return; }
+    const errEl = $('#err');
+    if (!u || u.h !== await hash(f.p)) {
+      errEl.textContent = t('loginErr');
+      errEl.classList.add('show');
+      return;
+    }
     sessionStorage.setItem('me', u.u);
-    location.hash = '#home'; route();
+    toast(t('toastLoggedIn'));
+    location.hash = '#home';
+    route();
   };
 }
 
+// ---------- التقارير ----------
 function reports() {
   const R = load('reports');
-  return `<h2>${t('reportsTitle')}</h2>
-  <div class="row" style="margin:0 0 16px"><a class="btn" href="#new">${t('newReportBtn')}</a></div>
-  ${R.length ? `<div class="grid">${R.slice().reverse().map(reportCard).join('')}</div>` : `<div class="empty">${t('noReports')}</div>`}`;
+  return `
+  <div class="page-header">
+    <div>
+      <div class="breadcrumbs">
+        <a class="crumb-link" href="#home">${t('navHome')}</a>
+        <span>/</span>
+        <span>${t('navReports')}</span>
+      </div>
+      <h2 class="page-title">${t('reportsTitle')}</h2>
+    </div>
+    <div class="header-actions">
+      <input type="search" id="reportSearchInput" class="compact-input search-bar" placeholder="${t('searchReportsPh')}" />
+      <a class="btn btn-primary btn-sm" href="#new">
+        <i class="fa-solid fa-plus" aria-hidden="true"></i>
+        <span>${t('newReportBtn')}</span>
+      </a>
+    </div>
+  </div>
+  <div class="panel-card">
+    <div id="reportsListWrap">
+      ${R.length
+        ? `<div class="cards-grid">${R.slice().reverse().map(reportCard).join('')}</div>`
+        : `<div class="empty-state"><i class="fa-solid fa-file-lines" aria-hidden="true"></i><span>${t('noReports')}</span></div>`}
+    </div>
+  </div>`;
+}
+function bindReportsSearch() {
+  const inp = $('#reportSearchInput');
+  if (!inp) return;
+  inp.oninput = () => {
+    const q = inp.value.trim().toLowerCase();
+    const R = load('reports').slice().reverse().filter(r =>
+      !q ||
+      (r.type || '').toLowerCase().includes(q) ||
+      (r.investigator || '').toLowerCase().includes(q) ||
+      (r.details || '').toLowerCase().includes(q) ||
+      (r.people || '').toLowerCase().includes(q)
+    );
+    $('#reportsListWrap').innerHTML = R.length
+      ? `<div class="cards-grid">${R.map(reportCard).join('')}</div>`
+      : `<div class="empty-state"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><span>${t('noReports')}</span></div>`;
+    bindDeleteButtons();
+  };
 }
 
 let draft, editing;
@@ -148,38 +1258,95 @@ function reportForm(id) {
   editing = id ? load('reports').find(r => r.id === id) : null;
   const r = editing || {};
   draft = { detailsImgs: [...(r.detailsImgs || [])], resultImgs: [...(r.resultImgs || [])] };
-  return `<h2>${editing ? t('editReport') : t('newReport')}</h2>
-  <form id="rf">
-    <label>${t('investigator')}</label><input type="text" name="investigator" required value="${esc(r.investigator ?? me().name)}">
-    <label>${t('reportType')}</label><input type="text" name="type" required value="${esc(r.type)}" placeholder="${t('reportTypePh')}">
-    <label>${t('relatedPeople')}</label><input type="text" name="people" value="${esc(r.people)}">
-    <label>${t('details')}</label><textarea name="details" required>${esc(r.details)}</textarea>
-    <label>${t('detailsImgs')}</label>${imgHtml('d')}
-    <label>${t('result')}</label><textarea name="result" required>${esc(r.result)}</textarea>
-    <label>${t('resultImgs')}</label>${imgHtml('r')}
-    <div class="row"><button class="btn">${t('saveReport')}</button><a class="btn sec" href="#reports">${t('cancel')}</a></div>
-  </form>`;
+  return `
+  <div class="page-header">
+    <div>
+      <div class="breadcrumbs">
+        <a class="crumb-link" href="#home">${t('navHome')}</a>
+        <span>/</span>
+        <a class="crumb-link" href="#reports">${t('navReports')}</a>
+        <span>/</span>
+        <span>${editing ? t('editReport') : t('newReport')}</span>
+      </div>
+      <h2 class="page-title">${editing ? t('editReport') : t('newReport')}</h2>
+    </div>
+  </div>
+  <div class="panel-card">
+    <form id="rf" class="styled-form">
+      <div class="form-row-2">
+        <div class="form-group">
+          <label>${t('investigator')}</label>
+          <input type="text" name="investigator" required value="${esc(r.investigator ?? me().name)}" />
+        </div>
+        <div class="form-group">
+          <label>${t('reportType')}</label>
+          <input type="text" name="type" required value="${esc(r.type)}" placeholder="${t('reportTypePh')}" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label>${t('relatedPeople')}</label>
+        <input type="text" name="people" value="${esc(r.people)}" />
+      </div>
+      <div class="form-group">
+        <label>${t('details')}</label>
+        <textarea name="details" required>${esc(r.details)}</textarea>
+      </div>
+      <div class="form-group">
+        <label>${t('detailsImgs')}</label>
+        ${imgHtml('d')}
+      </div>
+      <div class="form-group">
+        <label>${t('result')}</label>
+        <textarea name="result" required>${esc(r.result)}</textarea>
+      </div>
+      <div class="form-group">
+        <label>${t('resultImgs')}</label>
+        ${imgHtml('r')}
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">
+          <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
+          <span>${t('saveReport')}</span>
+        </button>
+        <a class="btn btn-outline" href="#reports">${t('cancel')}</a>
+      </div>
+    </form>
+  </div>`;
 }
 function bindReport() {
-  imgField('d', draft.detailsImgs); imgField('r', draft.resultImgs);
+  imgField('d', draft.detailsImgs);
+  imgField('r', draft.resultImgs);
   $('#rf').onsubmit = e => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));
     const R = load('reports');
     let rep;
-    if (editing) { rep = R.find(x => x.id === editing.id); Object.assign(rep, f, draft); }
-    else { rep = { id: uid(), owner: me().u, date: new Date().toLocaleDateString('ar-SA'), ...f, ...draft }; R.push(rep); }
+    if (editing) {
+      rep = R.find(x => x.id === editing.id);
+      Object.assign(rep, f, draft);
+    } else {
+      rep = { id: uid(), owner: me().u, date: new Date().toLocaleDateString('ar-SA'), ...f, ...draft };
+      R.push(rep);
+    }
     save('reports', R);
+    toast(t('toastSaved'));
     location.hash = '#view/' + rep.id;
   };
 }
 
+// ---------- عرض التقرير وتصدير PDF ----------
 function docHtml(r) {
   const people = (r.people || '').split(/[,،]/).map(s => s.trim()).filter(Boolean);
-  const imgs = a => a?.length ? `<div class="imgs">${a.map(s => `<img src="${s}">`).join('')}</div>` : '';
+  const imgs = a => a?.length ? `<div class="imgs">${a.map(s => `<img src="${s}" alt="">`).join('')}</div>` : '';
   return `<div class="doc">
-    <h1>${t('docTitle')}</h1>
-    <div style="text-align:center;color:#7a4a1f">${t('docSub')}</div>
+    <div class="doc-head">
+      <img src="${LOGO}" alt="Detective Bureau" />
+      <div class="doc-head-center">
+        <h1>${t('docTitle')}</h1>
+        <div class="doc-sub">${t('docSub')}</div>
+      </div>
+      <img src="${LOGO}" alt="LSPD" />
+    </div>
     <div class="meta">
       <div class="box"><h4>${t('investigator')}</h4><div style="font-size:1.5rem">${fancy(r.investigator)}</div></div>
       <div class="box"><h4>${t('reportType')}</h4><p>${esc(r.type)}</p></div>
@@ -191,129 +1358,375 @@ function docHtml(r) {
     <div class="sign">
       <div class="sig fancy" style="font-size:2.4rem">${esc(r.investigator)}</div>
       <small>${t('signature')}</small>
-      <img class="lg" src="${LOGO}" alt="">
+      <img class="lg" src="${LOGO}" alt="Detective Bureau" />
     </div>
   </div>`;
 }
 function view(id) {
   const r = load('reports').find(x => x.id === id);
-  if (!r) return `<div class="empty">${t('reportNotFound')}</div>`;
+  if (!r) return `<div class="empty-state"><i class="fa-solid fa-file-circle-xmark" aria-hidden="true"></i><span>${t('reportNotFound')}</span></div>`;
   window._cur = r;
-  return `<div class="row noprint"><button class="btn" onclick="exportPdf()">${t('exportPdf')}</button><a class="btn sec" href="#home">${t('back')}</a></div>${docHtml(r)}`;
+  return `
+  <div class="page-header noprint">
+    <div>
+      <div class="breadcrumbs">
+        <a class="crumb-link" href="#home">${t('navHome')}</a>
+        <span>/</span>
+        <span>${t('docTitle')}</span>
+      </div>
+      <h2 class="page-title">${esc(r.type)}</h2>
+    </div>
+    <div class="header-actions">
+      <button type="button" class="btn btn-primary btn-sm" onclick="exportPdf()">
+        <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>
+        <span>${t('exportPdf')}</span>
+      </button>
+      ${canEdit(r) ? `<a class="btn btn-outline btn-sm" href="#edit/${r.id}"><i class="fa-solid fa-pen" aria-hidden="true"></i> ${t('edit')}</a>` : ''}
+      <a class="btn btn-outline btn-sm" href="#home">${t('back')}</a>
+    </div>
+  </div>
+  ${docHtml(r)}`;
 }
 function exportPdf() {
   $('#printArea').innerHTML = docHtml(window._cur);
-  const old = document.title; document.title = 'report-' + window._cur.type;
-  setTimeout(() => { window.print(); document.title = old; }, 200);
-}
-
-let adraft, aediting;
-function achievements(id) {
-  aediting = id ? load('ach').find(a => a.id === id) : null;
-  const a = aediting || {};
-  adraft = [...(a.imgs || [])];
-  const A = load('ach');
-  return `<h2>${aediting ? t('editAch') : t('achTitle')}</h2>
-  <form id="af">
-    <label>${t('achName')}</label><input type="text" name="title" required value="${esc(a.title)}">
-    <label>${t('personOpt')}</label><input type="text" name="person" value="${esc(a.person)}">
-    <label>${t('desc')}</label><textarea name="desc">${esc(a.desc)}</textarea>
-    <label>${t('images')}</label>${imgHtml('a')}
-    <div class="row"><button class="btn">${aediting ? t('save') : t('addAch')}</button>${aediting ? `<a class="btn sec" href="#achievements">${t('cancel')}</a>` : ''}</div>
-  </form>
-  ${aediting ? '' : `<h2>${t('achList')}</h2>${A.length ? `<div class="grid">${A.slice().reverse().map(achCard).join('')}</div>` : `<div class="empty">${t('noAchievements')}</div>`}`}`;
-}
-function bindAch() {
-  imgField('a', adraft);
-  $('#af').onsubmit = e => {
-    e.preventDefault();
-    const f = Object.fromEntries(new FormData(e.target));
-    const A = load('ach');
-    if (aediting) Object.assign(A.find(x => x.id === aediting.id), f, { imgs: adraft });
-    else A.push({ id: uid(), owner: me().u, date: new Date().toLocaleDateString('ar-SA'), ...f, imgs: adraft });
-    save('ach', A);
-    location.hash = '#achievements'; route();
-  };
+  const old = document.title;
+  document.title = 'report-' + window._cur.type;
+  setTimeout(() => {
+    window.print();
+    document.title = old;
+  }, 200);
 }
 
 // ---------- الإدارة ----------
 function admin() {
   const U = load('users');
-  return `<h2>${t('adminTitle')}</h2>
-  <form id="uf">
-    <div class="grid2">
-      <div><label>${t('username')}</label><input type="text" name="u" required></div>
-      <div><label>${t('displayName')}</label><input type="text" name="name" required></div>
-      <div><label>${t('password')}</label><input type="text" name="p" required></div>
-      <div><label>${t('role')}</label><select name="role"><option value="user">${t('roleUser')}</option><option value="admin">${t('roleAdmin')}</option></select></div>
-    </div>
-    <div class="row"><button class="btn">${t('addAccount')}</button></div>
-  </form>
-  <h2>${t('currentAccounts')}</h2>
-  <div class="grid">${U.map(u => `
-    <div class="card">
-      <h3>${fancy(u.name)}</h3>
-      <p>${t('userLabel')}: ${esc(u.u)}</p>
-      <span class="tag">${u.role === 'admin' ? t('roleAdminShort') : t('roleUserShort')}</span>
-      <div class="row">
-        <a class="btn sec" data-pw="${esc(u.u)}" href="javascript:void 0">${t('changePw')}</a>
-        ${u.u !== me().u ? `<a class="btn red" data-du="${esc(u.u)}" href="javascript:void 0">${t('del')}</a>` : ''}
+  const R = load('reports');
+  const C = load('db_cases');
+  const TK = load('db_tickets');
+  return `
+  <div class="page-header">
+    <div>
+      <div class="breadcrumbs">
+        <a class="crumb-link" href="#home">${t('navHome')}</a>
+        <span>/</span>
+        <span>${t('navAdmin')}</span>
       </div>
-    </div>`).join('')}</div>
-  <h2>${t('summary')}</h2>
-  <div class="stats"><div class="stat"><b>${load('reports').length}</b>${t('statReport')}</div><div class="stat"><b>${load('ach').length}</b>${t('statAch')}</div><div class="stat"><b>${U.length}</b>${t('statAccount')}</div></div>`;
+      <h2 class="page-title">${t('adminTitle')}</h2>
+    </div>
+  </div>
+
+  <div class="welcome-stats-strip" style="margin-bottom:20px;">
+    <div class="stat-mini-card">
+      <span class="stat-mini-label"><i class="fa-solid fa-file-lines" aria-hidden="true"></i> ${t('statReport')}</span>
+      <strong class="stat-mini-val">${R.length}</strong>
+    </div>
+    <div class="stat-mini-card">
+      <span class="stat-mini-label"><i class="fa-solid fa-briefcase" aria-hidden="true"></i> ${t('statCases')}</span>
+      <strong class="stat-mini-val">${C.length}</strong>
+    </div>
+    <div class="stat-mini-card">
+      <span class="stat-mini-label"><i class="fa-solid fa-ticket" aria-hidden="true"></i> ${t('navTickets')}</span>
+      <strong class="stat-mini-val">${TK.length}</strong>
+    </div>
+    <div class="stat-mini-card">
+      <span class="stat-mini-label"><i class="fa-solid fa-users-gear" aria-hidden="true"></i> ${t('statAccount')}</span>
+      <strong class="stat-mini-val">${U.length}</strong>
+    </div>
+  </div>
+
+  <div class="workspace-grid">
+    <div class="panel-card">
+      <div class="panel-header">
+        <h3><i class="fa-solid fa-user-plus" aria-hidden="true"></i> ${t('addAccountTitle')}</h3>
+      </div>
+      <form id="uf" class="styled-form">
+        <div class="form-row-2">
+          <div class="form-group">
+            <label>${t('username')}</label>
+            <input type="text" name="u" dir="ltr" required />
+          </div>
+          <div class="form-group">
+            <label>${t('displayName')}</label>
+            <input type="text" name="name" required />
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label>${t('password')}</label>
+            <input type="text" name="p" dir="ltr" required />
+          </div>
+          <div class="form-group">
+            <label>${t('role')}</label>
+            <select name="role">
+              <option value="user">${t('roleUser')}</option>
+              <option value="admin">${t('roleAdmin')}</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary btn-full">
+            <i class="fa-solid fa-plus" aria-hidden="true"></i>
+            <span>${t('addAccount')}</span>
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <div class="panel-card">
+      <div class="panel-header">
+        <h3><i class="fa-solid fa-users" aria-hidden="true"></i> ${t('currentAccounts')}</h3>
+        <span class="panel-tag">${U.length}</span>
+      </div>
+      <input type="search" id="accSearchInput" class="compact-input" placeholder="${t('searchAccountsPh')}" style="margin-bottom:14px;" />
+      <div class="cards-grid" id="accountsGrid">
+        ${renderAccountsCards(U)}
+      </div>
+    </div>
+  </div>
+
+  <div class="panel-card" style="margin-top:20px;">
+    <div class="panel-header">
+      <h3><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> ${t('backupTitle')}</h3>
+      <span class="panel-tag">${getBackups().length} / ${MAX_BACKUPS}</span>
+    </div>
+    <p style="margin:0 0 14px;color:var(--text-secondary);font-size:.9rem;">${t('backupDesc')}</p>
+    <div class="header-actions" style="margin-bottom:16px;">
+      <button type="button" class="btn btn-primary btn-sm" id="createSnapshotBtn">
+        <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+        <span>${t('backupCreateBtn')}</span>
+      </button>
+      <button type="button" class="btn btn-outline btn-sm" id="exportBackupBtn">
+        <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
+        <span>${t('backupExportBtn')}</span>
+      </button>
+      <label class="btn btn-outline btn-sm" for="importBackupFile" style="cursor:pointer;">
+        <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
+        <span>${t('backupImportBtn')}</span>
+        <input type="file" id="importBackupFile" accept="application/json" hidden />
+      </label>
+    </div>
+    <div id="backupListWrap">
+      ${renderBackupList()}
+    </div>
+  </div>`;
 }
+
+function renderBackupList() {
+  const list = getBackups();
+  if (!list.length) {
+    return `<div class="empty-state"><i class="fa-solid fa-clock-rotate-left"></i><span>${t('backupEmpty')}</span></div>`;
+  }
+  return `<div class="tk-log-list">${list.map(b => `
+    <div class="tk-log-row">
+      <div class="tk-log-main">
+        <strong>${esc(b.reason)}</strong>
+        <span class="tk-log-meta">
+          ${esc(b.time)} •
+          ${t('statReport')}: ${b.counts?.reports ?? 0} •
+          ${t('statCases')}: ${b.counts?.cases ?? 0} •
+          ${t('navTickets')}: ${b.counts?.tickets ?? 0} •
+          ${t('statAccount')}: ${b.counts?.users ?? 0}
+        </span>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="btn btn-primary btn-xs" data-restorebk="${b.id}">
+          <i class="fa-solid fa-rotate-left"></i> ${t('backupRestoreBtn')}
+        </button>
+        <button type="button" class="btn btn-danger btn-xs" data-delbk="${b.id}" title="${t('del')}">
+          <i class="fa-solid fa-trash"></i>
+        </button>
+      </div>
+    </div>`).join('')}</div>`;
+}
+
+function renderAccountsCards(list) {
+  return list.map(u => `
+    <div class="item-card">
+      <div class="item-card-top">
+        <span class="tag ${u.role === 'admin' ? '' : 'tag-muted'}">
+          ${u.role === 'admin' ? t('roleAdminShort') : t('roleUserShort')}
+        </span>
+      </div>
+      <h3>${fancy(u.name)}</h3>
+      <p>${t('userLabel')}: <strong dir="ltr">${esc(u.u)}</strong></p>
+      <div class="item-actions">
+        <a class="btn btn-outline btn-xs" href="#profile/${encodeURIComponent(u.u)}">
+          <i class="fa-solid fa-id-card" aria-hidden="true"></i>
+          <span>${t('viewProfile')}</span>
+        </a>
+        <button type="button" class="btn btn-outline btn-xs" data-pw="${esc(u.u)}">
+          <i class="fa-solid fa-key" aria-hidden="true"></i>
+          <span>${t('changePw')}</span>
+        </button>
+        ${u.u !== me().u ? `
+          <button type="button" class="btn btn-danger btn-xs" data-du="${esc(u.u)}">
+            <i class="fa-solid fa-trash" aria-hidden="true"></i>
+            <span>${t('del')}</span>
+          </button>` : ''}
+      </div>
+    </div>`).join('');
+}
+
+function bindAdminActions() {
+  document.querySelectorAll('[data-pw]').forEach(b => {
+    b.onclick = async () => {
+      const p = prompt(t('newPwPrompt'));
+      if (!p) return;
+      const U = load('users');
+      U.find(x => x.u === b.dataset.pw).h = await hash(p);
+      save('users', U);
+      toast(t('pwChanged'));
+    };
+  });
+  document.querySelectorAll('[data-du]').forEach(b => {
+    b.onclick = () => {
+      if (confirm(t('confirmDelAccount'))) {
+        createBackupSnapshot(t('backupPreDelete'));
+        save('users', load('users').filter(x => x.u !== b.dataset.du));
+        toast(t('toastDeleted'));
+        route();
+      }
+    };
+  });
+}
+
+function bindBackupActions() {
+  const snapBtn = $('#createSnapshotBtn');
+  if (snapBtn) {
+    snapBtn.onclick = () => {
+      createBackupSnapshot(t('backupManualReason'));
+      toast(t('backupCreated'));
+      route();
+    };
+  }
+  const expBtn = $('#exportBackupBtn');
+  if (expBtn) expBtn.onclick = exportBackupJson;
+
+  const impFile = $('#importBackupFile');
+  if (impFile) {
+    impFile.onchange = e => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const r = new FileReader();
+      r.onload = () => {
+        try {
+          const parsed = JSON.parse(r.result);
+          const data = parsed.data || parsed;
+          if (confirm(t('backupConfirmRestore'))) restoreBackupData(data);
+        } catch {
+          alert(t('backupInvalidFile'));
+        }
+      };
+      r.readAsText(file);
+      e.target.value = '';
+    };
+  }
+
+  document.querySelectorAll('[data-restorebk]').forEach(b => {
+    b.onclick = () => {
+      const snap = getBackups().find(x => x.id === b.dataset.restorebk);
+      if (snap && confirm(t('backupConfirmRestore'))) {
+        restoreBackupData(snap.data);
+      }
+    };
+  });
+
+  document.querySelectorAll('[data-delbk]').forEach(b => {
+    b.onclick = () => {
+      const list = getBackups().filter(x => x.id !== b.dataset.delbk);
+      localStorage.setItem(BACKUP_STORAGE_KEY, JSON.stringify(list));
+      toast(t('toastDeleted'));
+      route();
+    };
+  });
+}
+
 function bindAdmin() {
   $('#uf').onsubmit = async e => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));
-    const U = load('users'); f.u = f.u.trim();
+    const U = load('users');
+    f.u = f.u.trim();
     if (U.some(x => x.u === f.u)) return alert(t('userExists'));
     U.push({ u: f.u, name: f.name.trim(), role: f.role, h: await hash(f.p) });
-    save('users', U); route();
+    save('users', U);
+    toast(t('toastAccountAdded'));
+    route();
   };
-  document.querySelectorAll('[data-pw]').forEach(b => b.onclick = async () => {
-    const p = prompt(t('newPwPrompt')); if (!p) return;
-    const U = load('users'); U.find(x => x.u === b.dataset.pw).h = await hash(p);
-    save('users', U); alert(t('pwChanged'));
-  });
-  document.querySelectorAll('[data-du]').forEach(b => b.onclick = () => {
-    if (confirm(t('confirmDelAccount'))) { save('users', load('users').filter(x => x.u !== b.dataset.du)); route(); }
+  const accSearch = $('#accSearchInput');
+  if (accSearch) {
+    accSearch.oninput = () => {
+      const q = accSearch.value.trim().toLowerCase();
+      const filtered = load('users').filter(u =>
+        !q || u.u.toLowerCase().includes(q) || (u.name || '').toLowerCase().includes(q)
+      );
+      $('#accountsGrid').innerHTML = renderAccountsCards(filtered);
+      bindAdminActions();
+    };
+  }
+  bindAdminActions();
+  bindBackupActions();
+}
+
+function bindDeleteButtons() {
+  const app = $('#app');
+  app.querySelectorAll('[data-del]').forEach(b => {
+    b.onclick = () => {
+      const r = load('reports').find(x => x.id === b.dataset.del);
+      if (r && canEdit(r) && confirm(t('confirmDelReport'))) {
+        createBackupSnapshot(t('backupPreDelete'));
+        save('reports', load('reports').filter(x => x.id !== r.id));
+        toast(t('toastDeleted'));
+        route();
+      }
+    };
   });
 }
 
-// ---------- التوجيه ----------
+// ---------- التوجيه (Router) ----------
 function route() {
   applyLang();
-  renderNav();
   const h = location.hash.slice(1) || 'home';
-  const [p, arg] = h.split('/');
-  const open = ['home', 'login', 'view'];
+  const [p, ...rest] = h.split('/');
+  const arg = rest.join('/');
+  const open = ['home', 'login', 'view', 'hierarchy', 'profile'];
   let page = p;
   if (!open.includes(p) && !me()) page = 'login';
+  if (p === 'profile' && !arg && !me()) page = 'login';
+  if (p === 'tickets' && !me()) page = 'login';
   if (p === 'admin' && !isAdmin()) page = 'home';
-  document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.dataset.p === page));
+
+  renderChrome(page);
+
   const pages = {
-    home, login, reports, achievements: () => achievements(), admin,
-    new: () => reportForm(), edit: () => { const r = load('reports').find(x => x.id === arg); return r && canEdit(r) ? reportForm(arg) : home(); },
-    editA: () => { const a = load('ach').find(x => x.id === arg); return a && canEdit(a) ? achievements(arg) : home(); },
+    home,
+    login,
+    profile: () => profilePage(arg),
+    reports,
+    tickets: ticketsPage,
+    hierarchy: hierarchyPage,
+    admin,
+    new: () => reportForm(),
+    edit: () => {
+      const r = load('reports').find(x => x.id === arg);
+      return r && canEdit(r) ? reportForm(arg) : home();
+    },
     view: () => view(arg)
   };
+
   const app = $('#app');
   app.innerHTML = (pages[page] || home)();
+
   if (page === 'login') bindLogin();
+  if (page === 'profile') bindProfile(arg);
+  if (page === 'reports') bindReportsSearch();
+  if (page === 'tickets') bindTickets();
+  if (page === 'hierarchy') bindHierarchy();
   if (page === 'new' || page === 'edit') bindReport();
-  if (page === 'achievements' || page === 'editA') bindAch();
   if (page === 'admin') bindAdmin();
-  app.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
-    const r = load('reports').find(x => x.id === b.dataset.del);
-    if (r && canEdit(r) && confirm(t('confirmDelReport'))) { save('reports', load('reports').filter(x => x.id !== r.id)); route(); }
-  });
-  app.querySelectorAll('[data-delA]').forEach(b => b.onclick = () => {
-    const a = load('ach').find(x => x.id === b.dataset.dela);
-    if (a && canEdit(a) && confirm(t('confirmDelAch'))) { save('ach', load('ach').filter(x => x.id !== a.id)); route(); }
-  });
+  bindDeleteButtons();
   scrollTo(0, 0);
 }
+
 addEventListener('hashchange', route);
 initUsers().then(route);

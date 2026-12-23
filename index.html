@@ -1,32 +1,92 @@
 ﻿<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>مكتب التحقيقات - شرطة لوس سانتوس</title>
-<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;800&family=Aref+Ruqaa:wght@400;700&family=Great+Vibes&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
+  <meta charset="UTF-8" />
+  <meta name="theme-color" content="#0a0a0a" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مكتب التحقيقات - شرطة لوس سانتوس</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Chakra+Petch:wght@500;600;700&family=Aref+Ruqaa:wght@400;700&family=Great+Vibes&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="assets/fa/css/all.min.css" />
+  <link rel="stylesheet" href="styles.css" />
+  <script>
+    try {
+      var d = document.documentElement,
+          th = localStorage.getItem("db_theme"),
+          lg = localStorage.getItem("lang");
+      if (th) d.setAttribute("data-theme", th);
+      if (lg === "en") { d.lang = "en"; d.dir = "ltr"; }
+    } catch (e) {}
+  </script>
 </head>
 <body>
+  <!-- Splash Entry Gate (Echo UI Style) -->
+  <div id="splash" class="echo-gate" role="dialog" aria-label="شاشة الدخول">
+    <div class="echo-glow" aria-hidden="true"></div>
+    <button id="splashEnterBtn" class="echo-logo-btn" type="button" aria-label="اضغط للدخول">
+      <div class="echo-logo-frame">
+        <img src="assets/logo.jpg" alt="Los Santos Police Department - Detective Bureau" class="echo-logo-img" />
+      </div>
+      <span class="echo-title" id="splashTitle">مكتب التحقيقات</span>
+      <span class="echo-hint" id="splashHint">انقر للدخول</span>
+    </button>
+    <div class="echo-credit" dir="ltr">LSPD • DETECTIVE BUREAU</div>
+  </div>
 
-<!-- شاشة الدخول -->
-<div id="splash">
-  <img src="assets/logo.jpg" alt="شعار التحقيق">
-  <h1>مكتب التحقيقات</h1>
-  <p class="blink">انقر للدخول</p>
-</div>
+  <!-- App Shell (Echo Command Center Layout) -->
+  <div class="app-shell is-locked" id="appShell">
+    <!-- Icon Rail -->
+    <nav class="rail" id="railNav" aria-label="التنقل الرئيسي">
+      <img src="assets/logo.jpg" alt="Detective Bureau" class="rail-logo" />
+      <div class="rail-group" id="railMainGroup"></div>
+      <div class="rail-group rail-bottom" id="railBottomGroup"></div>
+    </nav>
 
-<header class="top">
-  <div class="brand"><img src="assets/logo.jpg" alt=""><span>مكتب التحقيقات</span></div>
-  <nav id="nav"></nav>
-</header>
+    <div class="stage">
+      <!-- Sticky Topbar -->
+      <header class="portal-topbar" id="portalTopbar">
+        <div class="topbar-title">
+          <span class="topbar-kicker" dir="ltr">LOS SANTOS POLICE DEPARTMENT</span>
+          <strong id="topbarBrand">مكتب التحقيقات</strong>
+        </div>
+        <div class="topbar-right-group">
+          <div class="seg" id="langSeg" role="group" aria-label="Language">
+            <button type="button" data-lang="ar">عربي</button>
+            <button type="button" data-lang="en">EN</button>
+          </div>
+          <div class="seg" id="themeSeg" role="group" aria-label="Theme">
+            <button type="button" data-theme-set="light" title="Day / نهاري"><i class="fa-solid fa-sun" aria-hidden="true"></i></button>
+            <button type="button" data-theme-set="dark" title="Night / ليلي"><i class="fa-solid fa-moon" aria-hidden="true"></i></button>
+          </div>
+          <div id="topbarAuthArea" class="topbar-auth-area"></div>
+        </div>
+      </header>
 
-<main id="app"></main>
+      <!-- Main Content -->
+      <main class="main-content" id="app"></main>
 
-<!-- منطقة الطباعة / PDF -->
-<div id="printArea"></div>
+      <!-- Footer -->
+      <footer class="site-footer" id="siteFooter">
+        <div class="site-footer-line"></div>
+        <div class="site-footer-content">
+          <span class="footer-dept" dir="ltr">LOS SANTOS POLICE DEPARTMENT • DETECTIVE BUREAU</span>
+          <span class="footer-credit" id="footerCredit">مكتب التحقيقات</span>
+        </div>
+      </footer>
+    </div>
+  </div>
 
-<script src="i18n.js"></script>
-<script src="app.js"></script>
+  <!-- Print / PDF Container -->
+  <div id="printArea" aria-hidden="true"></div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
