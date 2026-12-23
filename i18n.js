@@ -173,7 +173,19 @@ const I18N = {
     backupRestored: 'تمت استعادة النسخة الاحتياطية بنجاح',
     backupCreated: 'تم إنشاء نقطة استعادة جديدة',
     backupExported: 'تم تنزيل ملف النسخة الاحتياطية',
-    backupInvalidFile: 'ملف النسخة الاحتياطية غير صالح'
+    backupInvalidFile: 'ملف النسخة الاحتياطية غير صالح',
+    // تحديثات الصلاحيات والربط والصفحة الرئيسية
+    homePickReportPh: 'اختر تحقيقاً من تقارير المحققين لنشره في الرئيسية...',
+    homePublishBtn: 'نشر في الرئيسية',
+    homeRemoveFeatured: 'إزالة من الرئيسية',
+    homeNoUnfeatured: 'لا توجد تقارير إضافية للنشر حالياً',
+    characterName: 'اسم الشخصية',
+    characterNamePh: 'مثال: Abdullah Turki',
+    linkHierarchy: 'ربط بعضو في السلم الإداري (اختياري)',
+    linkHierarchyNone: '— بدون ربط —',
+    linkedTo: 'مرتبط بـ',
+    myReportsTitle: 'تقاريري التحقيقية',
+    noAccessReport: 'لا تملك صلاحية عرض هذا التقرير'
   },
   en: {
     dir: 'ltr',
@@ -348,7 +360,19 @@ const I18N = {
     backupRestored: 'Backup restored successfully',
     backupCreated: 'Restore point created',
     backupExported: 'Backup JSON downloaded',
-    backupInvalidFile: 'Invalid backup file'
+    backupInvalidFile: 'Invalid backup file',
+    // Permissions, Linking & Home Featured
+    homePickReportPh: 'Pick an investigator report to publish on Home...',
+    homePublishBtn: 'Publish to Home',
+    homeRemoveFeatured: 'Remove from Home',
+    homeNoUnfeatured: 'No additional investigator reports available',
+    characterName: 'Character Name',
+    characterNamePh: 'e.g. Abdullah Turki',
+    linkHierarchy: 'Link to Chain of Command Member (optional)',
+    linkHierarchyNone: '— Not linked —',
+    linkedTo: 'Linked to',
+    myReportsTitle: 'My Investigation Reports',
+    noAccessReport: 'You do not have permission to view this report'
   }
 };
 
@@ -393,7 +417,7 @@ function applyLang() {
   const topBrand = document.getElementById('topbarBrand');
   const footerCredit = document.getElementById('footerCredit');
   const railNav = document.getElementById('railNav');
-  if (spTitle) spTitle.textContent = t('brand');
+  if (spTitle) spTitle.textContent = 'Welcome Detective';
   if (spHint) spHint.textContent = t('clickEnter');
   if (topBrand) topBrand.textContent = t('brand');
   if (footerCredit) footerCredit.textContent = t('brand');

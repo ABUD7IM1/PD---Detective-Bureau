@@ -25,14 +25,15 @@
 </head>
 <body>
   <!-- Splash Entry Gate (Echo UI Style) -->
-  <div id="splash" class="echo-gate" role="dialog" aria-label="شاشة الدخول">
+  <div id="splash" class="echo-gate" role="dialog" aria-label="Welcome Detective">
     <div class="echo-glow" aria-hidden="true"></div>
-    <button id="splashEnterBtn" class="echo-logo-btn" type="button" aria-label="اضغط للدخول">
+    <audio id="welcomeAudio" src="assets/welcome-detective.mp3" preload="auto"></audio>
+    <button id="splashEnterBtn" class="echo-logo-btn" type="button" aria-label="Welcome Detective">
       <div class="echo-logo-frame">
         <img src="assets/logo.jpg" alt="Los Santos Police Department - Detective Bureau" class="echo-logo-img" />
       </div>
-      <span class="echo-title" id="splashTitle">مكتب التحقيقات</span>
-      <span class="echo-hint" id="splashHint">انقر للدخول</span>
+      <span class="echo-title" id="splashTitle" dir="ltr">Welcome Detective</span>
+      <span class="echo-hint" id="splashHint">اضغط على الشعار للدخول</span>
     </button>
     <div class="echo-credit" dir="ltr">LSPD • DETECTIVE BUREAU</div>
   </div>

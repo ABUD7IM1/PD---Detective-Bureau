@@ -198,7 +198,8 @@ async function initUsers() {
   }
 }
 const me = () => {
-  const u = sessionStorage.getItem('me');
+  const u = localStorage.getItem('db_me') || sessionStorage.getItem('me');
+  if (u && !localStorage.getItem('db_me')) localStorage.setItem('db_me', u);
   return u ? load('users').find(x => x.u === u) || null : null;
 };
 const isAdmin = () => me()?.role === 'admin';
@@ -206,9 +207,30 @@ const canEdit = it => {
   const m = me();
   return !!m && (m.role === 'admin' || it.owner === m.u);
 };
+const ownsReport = (r, m) => {
+  if (!m || !r) return false;
+  if (m.role === 'admin') return true;
+  if (r.owner === m.u) return true;
+  if (r.investigator && r.investigator.trim().toLowerCase() === (m.name || '').trim().toLowerCase()) return true;
+  return false;
+};
 
-// ---------- شاشة الدخول (Splash Gate) ----------
-function enterPortal() {
+// ---------- شاشة الدخول (Welcome Detective + صوت + انتقال تلقائي بعد ثانيتين) ----------
+let splashTimer = null;
+function playWelcomeAudio() {
+  const audio = $('#welcomeAudio');
+  if (!audio) return;
+  audio.currentTime = 0;
+  const p = audio.play();
+  if (p && typeof p.catch === 'function') p.catch(() => {});
+}
+
+function enterPortal(fromAuto) {
+  if (splashTimer) {
+    clearTimeout(splashTimer);
+    splashTimer = null;
+  }
+  if (!fromAuto) playWelcomeAudio();
   const splash = $('#splash');
   const shell = $('#appShell');
   if (shell) shell.classList.remove('is-locked');
@@ -217,7 +239,12 @@ function enterPortal() {
     setTimeout(() => splash.remove(), 420);
   }
   sessionStorage.setItem('db_entered', '1');
+  if (!me() && (!location.hash || location.hash === '#home')) {
+    location.hash = '#login';
+    route();
+  }
 }
+
 if (sessionStorage.getItem('db_entered') === '1') {
   const sp = $('#splash');
   if (sp) sp.remove();
@@ -225,7 +252,20 @@ if (sessionStorage.getItem('db_entered') === '1') {
   if (sh) sh.classList.remove('is-locked');
 } else {
   const sp = $('#splash');
-  if (sp) sp.onclick = enterPortal;
+  if (sp) {
+    playWelcomeAudio();
+    // إذا حظر المتصفح التشغيل التلقائي للصوت، نشغّله مع أول تفاعل
+    const unlockAudio = () => {
+      playWelcomeAudio();
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
+    };
+    window.addEventListener('pointerdown', unlockAudio, { once: true });
+    window.addEventListener('keydown', unlockAudio, { once: true });
+
+    sp.onclick = () => enterPortal(false);
+    splashTimer = setTimeout(() => enterPortal(true), 2000);
+  }
 }
 
 // ---------- أزرار اللغة والمظهر ----------
@@ -304,9 +344,10 @@ function renderChrome(activePage) {
   const lo = $('#railLogoutBtn');
   if (lo) {
     lo.onclick = () => {
+      localStorage.removeItem('db_me');
       sessionStorage.removeItem('me');
       toast(t('toastLoggedOut'));
-      location.hash = '#home';
+      location.hash = '#login';
       route();
     };
   }
@@ -356,7 +397,7 @@ const imgHtml = id => `
   </div>`;
 
 // ---------- بطاقة التقرير ----------
-const reportCard = r => `
+const reportCard = (r, opts = {}) => `
   <div class="item-card">
     <div class="item-card-top">
       <span class="tag"><i class="fa-solid fa-folder-open" aria-hidden="true"></i> ${esc(r.type)}</span>
@@ -379,15 +420,23 @@ const reportCard = r => `
           <i class="fa-solid fa-trash" aria-hidden="true"></i>
           <span>${t('del')}</span>
         </button>` : ''}
+      ${opts.homeAdmin ? `
+        <button type="button" class="btn btn-outline btn-xs" data-unfeature="${r.id}">
+          <i class="fa-solid fa-eye-slash" aria-hidden="true"></i>
+          <span>${t('homeRemoveFeatured')}</span>
+        </button>` : ''}
     </div>
   </div>`;
 
-// ---------- الصفحة الرئيسية (بدون أبرز الإنجازات) ----------
+// ---------- الصفحة الرئيسية (أحدث التحقيقات للإدارة فقط للإضافة والنشر) ----------
 function home() {
   const R = load('reports');
+  const featuredReports = R.filter(r => r.featured === true);
+  const unfeaturedReports = R.filter(r => r.featured !== true);
   const C = load('db_cases');
   const H = getHierarchy();
   const m = me();
+  const adminMode = isAdmin();
 
   const actionsHtml = m
     ? `
@@ -395,7 +444,7 @@ function home() {
       <a class="btn btn-outline" href="#new"><i class="fa-solid fa-file-circle-plus" aria-hidden="true"></i><span>${t('newReportBtn')}</span></a>
       <a class="btn btn-outline" href="#tickets"><i class="fa-solid fa-ticket" aria-hidden="true"></i><span>${t('ticketsTitle')}</span></a>
       <a class="btn btn-outline" href="#hierarchy"><i class="fa-solid fa-sitemap" aria-hidden="true"></i><span>${t('hierarchyTitle')}</span></a>
-      ${m.role === 'admin' ? `<a class="btn btn-outline" href="#admin"><i class="fa-solid fa-gear" aria-hidden="true"></i><span>${t('adminTitle')}</span></a>` : ''}
+      ${adminMode ? `<a class="btn btn-outline" href="#admin"><i class="fa-solid fa-gear" aria-hidden="true"></i><span>${t('adminTitle')}</span></a>` : ''}
     `
     : `
       <a class="btn btn-primary" href="#login"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i><span>${t('navLoginFull')}</span></a>
@@ -454,13 +503,55 @@ function home() {
     <section class="panel-card" id="homeReportsPanel">
       <div class="panel-header">
         <h3><i class="fa-solid fa-folder-open" aria-hidden="true"></i> ${t('recentInvestigations')}</h3>
-        ${m ? `<a class="btn btn-primary btn-xs" href="#new"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${t('newReportBtn')}</a>` : `<span class="panel-tag">${R.length}</span>`}
+        ${adminMode ? `<a class="btn btn-primary btn-xs" href="#newHome"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${t('newReportBtn')}</a>` : `<span class="panel-tag">${featuredReports.length}</span>`}
       </div>
-      ${R.length
-        ? `<div class="cards-grid">${R.slice().reverse().map(reportCard).join('')}</div>`
+      ${adminMode ? `
+        <form id="homeFeatureForm" class="header-actions" style="margin-bottom:16px;">
+          <select name="reportId" class="compact-input" style="flex:1;min-width:240px;" required>
+            <option value="">${unfeaturedReports.length ? t('homePickReportPh') : t('homeNoUnfeatured')}</option>
+            ${unfeaturedReports.slice().reverse().map(r => `<option value="${r.id}">${esc(r.investigator)} — ${esc(r.type)} (${esc(r.date || '')})</option>`).join('')}
+          </select>
+          <button type="submit" class="btn btn-primary btn-sm" ${unfeaturedReports.length ? '' : 'disabled'}>
+            <i class="fa-solid fa-bullhorn" aria-hidden="true"></i>
+            <span>${t('homePublishBtn')}</span>
+          </button>
+        </form>` : ''}
+      ${featuredReports.length
+        ? `<div class="cards-grid">${featuredReports.slice().reverse().map(r => reportCard(r, { homeAdmin: adminMode })).join('')}</div>`
         : `<div class="empty-state"><i class="fa-solid fa-folder-open" aria-hidden="true"></i><span>${t('noInvestigations')}</span></div>`}
     </section>
   </div>`;
+}
+
+function bindHome() {
+  const ff = $('#homeFeatureForm');
+  if (ff) {
+    ff.onsubmit = e => {
+      e.preventDefault();
+      const id = new FormData(e.target).get('reportId');
+      if (!id) return;
+      const R = load('reports');
+      const target = R.find(x => x.id === id);
+      if (target) {
+        target.featured = true;
+        save('reports', R);
+        toast(t('toastSaved'));
+        route();
+      }
+    };
+  }
+  document.querySelectorAll('[data-unfeature]').forEach(btn => {
+    btn.onclick = () => {
+      const R = load('reports');
+      const target = R.find(x => x.id === btn.dataset.unfeature);
+      if (target) {
+        target.featured = false;
+        save('reports', R);
+        toast(t('toastSaved'));
+        route();
+      }
+    };
+  });
 }
 
 // ---------- الملف الشخصي + ملف القضايا المستلمة + التحقيقات التي أجراها ----------
@@ -472,14 +563,18 @@ function resolveProfilePerson(targetKey) {
   const H = getHierarchy();
   const m = me();
   if (!targetKey && m) {
-    const hMatch = H.find(x => x.name.toLowerCase() === m.name.toLowerCase());
+    const hMatch = H.find(x => x.id === m.linkedHierarchyId || x.name.toLowerCase() === m.name.toLowerCase());
     return { key: m.u, name: m.name, username: m.u, rank: hMatch ? hMatch.rank : (m.role === 'admin' ? t('roleAdminShort') : t('roleUserShort')), isSelf: true };
   }
   const decoded = decodeURIComponent(targetKey || '');
-  const uMatch = users.find(x => x.u === decoded || x.name.toLowerCase() === decoded.toLowerCase());
   const hMatch = H.find(x => x.id === decoded || x.name.toLowerCase() === decoded.toLowerCase());
+  const uMatch = users.find(x =>
+    x.u === decoded ||
+    (hMatch && x.linkedHierarchyId === hMatch.id) ||
+    x.name.toLowerCase() === decoded.toLowerCase()
+  );
   if (uMatch) {
-    const h2 = H.find(x => x.name.toLowerCase() === uMatch.name.toLowerCase());
+    const h2 = hMatch || H.find(x => x.id === uMatch.linkedHierarchyId || x.name.toLowerCase() === uMatch.name.toLowerCase());
     return { key: uMatch.u, name: uMatch.name, username: uMatch.u, rank: h2 ? h2.rank : (uMatch.role === 'admin' ? t('roleAdminShort') : t('roleUserShort')), isSelf: !!m && m.u === uMatch.u };
   }
   if (hMatch) {
@@ -510,8 +605,9 @@ function profilePage(targetKey) {
 
   const allReports = load('reports');
   const personReports = allReports.filter(r =>
-    (person.username && r.owner === person.username) ||
-    (r.investigator && r.investigator.trim().toLowerCase() === person.name.trim().toLowerCase())
+    ((person.username && r.owner === person.username) ||
+    (r.investigator && r.investigator.trim().toLowerCase() === person.name.trim().toLowerCase())) &&
+    (r.featured || ownsReport(r, m))
   );
 
   const editObj = editingCaseId ? personCases.find(c => c.id === editingCaseId) : null;
@@ -721,30 +817,34 @@ function ticketPrioBadge(pr) {
 function ticketsPage() {
   const m = me();
   if (!m) return login();
+  const adminMode = isAdmin();
+  if (!adminMode && activeTicketsTab === 'logs') activeTicketsTab = 'list';
 
   const recipients = getTicketRecipients();
   const allTickets = load('db_tickets');
-  // يظهر للأدمن والقيادة جميع التذاكر، وللمحقق تذاكره (والموجهة له)
-  const visibleTickets = isAdmin()
+  // الإدارة ترى كل التذاكر، والمحقق لا يرى إلا تذاكره فقط (صاحب التذكرة فقط)
+  const visibleTickets = adminMode
     ? allTickets
-    : allTickets.filter(tk => tk.owner === m.u || (tk.recipient || '').toLowerCase().includes(m.name.toLowerCase()));
+    : allTickets.filter(tk => tk.owner === m.u);
 
   const selected = selectedTicketId ? visibleTickets.find(x => x.id === selectedTicketId) : null;
 
-  // جمع جميع اللوقات للعرض في أرشيف اللوقات
+  // لوقات التذاكر للإدارة فقط
   const allLogs = [];
-  visibleTickets.forEach(tk => {
-    (tk.logs || []).forEach(lg => {
-      allLogs.push({
-        ticketId: tk.code,
-        ticketSubject: tk.subject,
-        recipient: tk.recipient,
-        status: tk.status,
-        ...lg
+  if (adminMode) {
+    visibleTickets.forEach(tk => {
+      (tk.logs || []).forEach(lg => {
+        allLogs.push({
+          ticketId: tk.code,
+          ticketSubject: tk.subject,
+          recipient: tk.recipient,
+          status: tk.status,
+          ...lg
+        });
       });
     });
-  });
-  allLogs.reverse();
+    allLogs.reverse();
+  }
 
   return `
   <div class="page-header">
@@ -758,6 +858,7 @@ function ticketsPage() {
     </div>
   </div>
 
+  ${adminMode ? `
   <div class="pf-tabs" role="tablist">
     <button type="button" class="pf-tab ${activeTicketsTab === 'list' ? 'active' : ''}" data-tktab="list">
       <i class="fa-solid fa-ticket" aria-hidden="true"></i>
@@ -767,7 +868,7 @@ function ticketsPage() {
       <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
       <span>${t('ticketsTabLogs')} (${allLogs.length})</span>
     </button>
-  </div>
+  </div>` : ''}
 
   ${activeTicketsTab === 'list' ? `
     <div class="workspace-grid">
@@ -874,6 +975,7 @@ function ticketsPage() {
             </div>
           </form>` : ''}
 
+        ${adminMode ? `
         <div style="margin-top:22px;padding-top:14px;border-top:1px dashed var(--border-subtle);">
           <h4 style="margin:0 0 10px;color:var(--accent-bright);font-size:.95rem;">
             <i class="fa-solid fa-clock-rotate-left"></i> ${t('ticketViewLogs')}
@@ -888,7 +990,7 @@ function ticketsPage() {
                 <span class="item-date">${esc(lg.time)}</span>
               </div>`).join('')}
           </div>
-        </div>
+        </div>` : ''}
       </div>` : ''}
   ` : `
     <div class="panel-card">
@@ -1198,6 +1300,7 @@ function bindLogin() {
       errEl.classList.add('show');
       return;
     }
+    localStorage.setItem('db_me', u.u);
     sessionStorage.setItem('me', u.u);
     toast(t('toastLoggedIn'));
     location.hash = '#home';
@@ -1205,9 +1308,10 @@ function bindLogin() {
   };
 }
 
-// ---------- التقارير ----------
+// ---------- التقارير (كل محقق يرى تقاريره فقط، والإدارة ترى الكل) ----------
 function reports() {
-  const R = load('reports');
+  const m = me();
+  const R = load('reports').filter(r => ownsReport(r, m));
   return `
   <div class="page-header">
     <div>
@@ -1216,7 +1320,7 @@ function reports() {
         <span>/</span>
         <span>${t('navReports')}</span>
       </div>
-      <h2 class="page-title">${t('reportsTitle')}</h2>
+      <h2 class="page-title">${isAdmin() ? t('reportsTitle') : t('myReportsTitle')}</h2>
     </div>
     <div class="header-actions">
       <input type="search" id="reportSearchInput" class="compact-input search-bar" placeholder="${t('searchReportsPh')}" />
@@ -1229,7 +1333,7 @@ function reports() {
   <div class="panel-card">
     <div id="reportsListWrap">
       ${R.length
-        ? `<div class="cards-grid">${R.slice().reverse().map(reportCard).join('')}</div>`
+        ? `<div class="cards-grid">${R.slice().reverse().map(r => reportCard(r)).join('')}</div>`
         : `<div class="empty-state"><i class="fa-solid fa-file-lines" aria-hidden="true"></i><span>${t('noReports')}</span></div>`}
     </div>
   </div>`;
@@ -1237,9 +1341,10 @@ function reports() {
 function bindReportsSearch() {
   const inp = $('#reportSearchInput');
   if (!inp) return;
+  const m = me();
   inp.oninput = () => {
     const q = inp.value.trim().toLowerCase();
-    const R = load('reports').slice().reverse().filter(r =>
+    const R = load('reports').filter(r => ownsReport(r, m)).reverse().filter(r =>
       !q ||
       (r.type || '').toLowerCase().includes(q) ||
       (r.investigator || '').toLowerCase().includes(q) ||
@@ -1247,15 +1352,16 @@ function bindReportsSearch() {
       (r.people || '').toLowerCase().includes(q)
     );
     $('#reportsListWrap').innerHTML = R.length
-      ? `<div class="cards-grid">${R.map(reportCard).join('')}</div>`
+      ? `<div class="cards-grid">${R.map(r => reportCard(r)).join('')}</div>`
       : `<div class="empty-state"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><span>${t('noReports')}</span></div>`;
     bindDeleteButtons();
   };
 }
 
-let draft, editing;
-function reportForm(id) {
+let draft, editing, creatingFeatured = false;
+function reportForm(id, featuredFlag = false) {
   editing = id ? load('reports').find(r => r.id === id) : null;
+  creatingFeatured = !editing && featuredFlag && isAdmin();
   const r = editing || {};
   draft = { detailsImgs: [...(r.detailsImgs || [])], resultImgs: [...(r.resultImgs || [])] };
   return `
@@ -1325,7 +1431,7 @@ function bindReport() {
       rep = R.find(x => x.id === editing.id);
       Object.assign(rep, f, draft);
     } else {
-      rep = { id: uid(), owner: me().u, date: new Date().toLocaleDateString('ar-SA'), ...f, ...draft };
+      rep = { id: uid(), owner: me().u, date: new Date().toLocaleDateString('ar-SA'), featured: creatingFeatured, ...f, ...draft };
       R.push(rep);
     }
     save('reports', R);
@@ -1365,6 +1471,10 @@ function docHtml(r) {
 function view(id) {
   const r = load('reports').find(x => x.id === id);
   if (!r) return `<div class="empty-state"><i class="fa-solid fa-file-circle-xmark" aria-hidden="true"></i><span>${t('reportNotFound')}</span></div>`;
+  const m = me();
+  if (!r.featured && !ownsReport(r, m)) {
+    return `<div class="empty-state"><i class="fa-solid fa-lock" aria-hidden="true"></i><span>${t('noAccessReport')}</span></div>`;
+  }
   window._cur = r;
   return `
   <div class="page-header noprint">
@@ -1446,9 +1556,16 @@ function admin() {
             <input type="text" name="u" dir="ltr" required />
           </div>
           <div class="form-group">
-            <label>${t('displayName')}</label>
-            <input type="text" name="name" required />
+            <label>${t('characterName')}</label>
+            <input type="text" name="name" id="newAccCharName" required placeholder="${t('characterNamePh')}" />
           </div>
+        </div>
+        <div class="form-group">
+          <label>${t('linkHierarchy')}</label>
+          <select name="linkedHierarchyId" id="newAccLinkHierarchy" dir="ltr">
+            <option value="">${t('linkHierarchyNone')}</option>
+            ${getHierarchy().map(h => `<option value="${esc(h.id)}" data-hname="${esc(h.name)}">${esc(h.rank)} — ${esc(h.name)}</option>`).join('')}
+          </select>
         </div>
         <div class="form-row-2">
           <div class="form-group">
@@ -1540,15 +1657,25 @@ function renderBackupList() {
 }
 
 function renderAccountsCards(list) {
-  return list.map(u => `
+  const H = getHierarchy();
+  return list.map(u => {
+    const linked = H.find(h => h.id === u.linkedHierarchyId);
+    return `
     <div class="item-card">
       <div class="item-card-top">
         <span class="tag ${u.role === 'admin' ? '' : 'tag-muted'}">
           ${u.role === 'admin' ? t('roleAdminShort') : t('roleUserShort')}
         </span>
+        ${linked ? `<span class="tag tag-green" dir="ltr">${esc(linked.rank)}</span>` : ''}
       </div>
       <h3>${fancy(u.name)}</h3>
       <p>${t('userLabel')}: <strong dir="ltr">${esc(u.u)}</strong></p>
+      <div class="form-group" style="margin-top:4px;">
+        <select class="compact-input" data-linkh="${esc(u.u)}" dir="ltr" style="padding:6px 8px;font-size:.8rem;">
+          <option value="">${t('linkHierarchyNone')}</option>
+          ${H.map(h => `<option value="${esc(h.id)}" ${u.linkedHierarchyId === h.id ? 'selected' : ''}>${esc(h.rank)} — ${esc(h.name)}</option>`).join('')}
+        </select>
+      </div>
       <div class="item-actions">
         <a class="btn btn-outline btn-xs" href="#profile/${encodeURIComponent(u.u)}">
           <i class="fa-solid fa-id-card" aria-hidden="true"></i>
@@ -1564,7 +1691,8 @@ function renderAccountsCards(list) {
             <span>${t('del')}</span>
           </button>` : ''}
       </div>
-    </div>`).join('');
+    </div>`;
+  }).join('');
 }
 
 function bindAdminActions() {
@@ -1586,6 +1714,21 @@ function bindAdminActions() {
         toast(t('toastDeleted'));
         route();
       }
+    };
+  });
+  document.querySelectorAll('[data-linkh]').forEach(sel => {
+    sel.onchange = () => {
+      const U = load('users');
+      const target = U.find(x => x.u === sel.dataset.linkh);
+      if (!target) return;
+      target.linkedHierarchyId = sel.value || '';
+      if (sel.value) {
+        const h = getHierarchy().find(x => x.id === sel.value);
+        if (h) target.name = h.name;
+      }
+      save('users', U);
+      toast(t('toastSaved'));
+      route();
     };
   });
 }
@@ -1642,13 +1785,28 @@ function bindBackupActions() {
 }
 
 function bindAdmin() {
+  const linkSel = $('#newAccLinkHierarchy');
+  const charInp = $('#newAccCharName');
+  if (linkSel && charInp) {
+    linkSel.onchange = () => {
+      const opt = linkSel.options[linkSel.selectedIndex];
+      const hname = opt?.dataset?.hname || '';
+      if (hname) charInp.value = hname;
+    };
+  }
   $('#uf').onsubmit = async e => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));
     const U = load('users');
     f.u = f.u.trim();
     if (U.some(x => x.u === f.u)) return alert(t('userExists'));
-    U.push({ u: f.u, name: f.name.trim(), role: f.role, h: await hash(f.p) });
+    U.push({
+      u: f.u,
+      name: f.name.trim(),
+      role: f.role,
+      linkedHierarchyId: f.linkedHierarchyId || '',
+      h: await hash(f.p)
+    });
     save('users', U);
     toast(t('toastAccountAdded'));
     route();
@@ -1707,6 +1865,7 @@ function route() {
     hierarchy: hierarchyPage,
     admin,
     new: () => reportForm(),
+    newHome: () => isAdmin() ? reportForm(null, true) : home(),
     edit: () => {
       const r = load('reports').find(x => x.id === arg);
       return r && canEdit(r) ? reportForm(arg) : home();
@@ -1717,12 +1876,13 @@ function route() {
   const app = $('#app');
   app.innerHTML = (pages[page] || home)();
 
+  if (page === 'home') bindHome();
   if (page === 'login') bindLogin();
   if (page === 'profile') bindProfile(arg);
   if (page === 'reports') bindReportsSearch();
   if (page === 'tickets') bindTickets();
   if (page === 'hierarchy') bindHierarchy();
-  if (page === 'new' || page === 'edit') bindReport();
+  if (page === 'new' || page === 'newHome' || page === 'edit') bindReport();
   if (page === 'admin') bindAdmin();
   bindDeleteButtons();
   scrollTo(0, 0);
