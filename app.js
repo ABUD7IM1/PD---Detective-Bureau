@@ -65,6 +65,7 @@ function restoreBackupData(data) {
   BACKUP_KEYS.forEach(k => {
     if (Array.isArray(data[k])) {
       localStorage.setItem(k, JSON.stringify(data[k]));
+      cloudPushKey(k, data[k]);
     }
   });
   toast(t('backupRestored'));
@@ -91,6 +92,7 @@ function exportBackupJson() {
 const save = (k, v) => {
   try {
     localStorage.setItem(k, JSON.stringify(v));
+    if (CLOUD_KEYS.includes(k)) cloudPushKey(k, v);
     if (BACKUP_KEYS.includes(k)) maybeAutoBackup();
   } catch (e) {
     // إذا امتلأت المساحة نحذف أقدم نسخة احتياطية ونحاول مجدداً
@@ -98,7 +100,11 @@ const save = (k, v) => {
     if (bk.length > 1) {
       bk.pop();
       localStorage.setItem(BACKUP_STORAGE_KEY, JSON.stringify(bk));
-      try { localStorage.setItem(k, JSON.stringify(v)); return; } catch {}
+      try {
+        localStorage.setItem(k, JSON.stringify(v));
+        if (CLOUD_KEYS.includes(k)) cloudPushKey(k, v);
+        return;
+      } catch {}
     }
     alert(t('storageFull'));
     throw e;
@@ -113,6 +119,66 @@ const initials = name => {
   return parts.length >= 2 ? (parts[0][0] + parts[1][0]).toUpperCase() : String(name || 'DB').slice(0, 2).toUpperCase();
 };
 const LOGO = 'assets/logo.jpg';
+
+// ---------- الربط السحابي مع Supabase (مزامنة تلقائية بين الكمبيوتر والجوال) ----------
+const SUPABASE_URL = 'https://yqnwfcctfrtqvmwjpaqs.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_gcnzFLJSzQRrH5QbOoeRSw_1xzaDd9F';
+const CLOUD_KEYS = ['users', 'reports', 'db_cases', 'db_tickets', 'db_hierarchy'];
+let cloudReady = false;
+
+function sbHeaders(extra = {}) {
+  return {
+    apikey: SUPABASE_KEY,
+    'Content-Type': 'application/json',
+    ...extra
+  };
+}
+
+async function cloudPushKey(key, value) {
+  if (!CLOUD_KEYS.includes(key)) return;
+  try {
+    await fetch(`${SUPABASE_URL}/rest/v1/portal_store?on_conflict=key`, {
+      method: 'POST',
+      headers: sbHeaders({ Prefer: 'resolution=merge-duplicates,return=minimal' }),
+      body: JSON.stringify([{ key, value, updated_at: new Date().toISOString() }])
+    });
+  } catch (e) {
+    console.warn('Cloud push failed:', key, e);
+  }
+}
+
+async function syncFromCloud() {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/portal_store?select=key,value`, {
+      method: 'GET',
+      headers: sbHeaders(),
+      cache: 'no-store'
+    });
+    if (!res.ok) return false;
+    const rows = await res.json();
+    const map = {};
+    rows.forEach(r => { map[r.key] = r.value; });
+
+    for (const k of CLOUD_KEYS) {
+      const cloudVal = map[k];
+      const localRaw = localStorage.getItem(k);
+      let localVal = [];
+      try { localVal = JSON.parse(localRaw || '[]'); } catch { localVal = []; }
+
+      if (Array.isArray(cloudVal) && cloudVal.length > 0) {
+        localStorage.setItem(k, JSON.stringify(cloudVal));
+      } else if (Array.isArray(localVal) && localVal.length > 0) {
+        // أول مزامنة: رفع البيانات المحلية الموجودة إلى السحابة
+        cloudPushKey(k, localVal);
+      }
+    }
+    cloudReady = true;
+    return true;
+  } catch (e) {
+    console.warn('Cloud sync failed:', e);
+    return false;
+  }
+}
 
 // ---------- السلم الإداري الافتراضي (7 مستويات) ----------
 const HIERARCHY_RANKS = [
@@ -1329,6 +1395,7 @@ function login() {
 function bindLogin() {
   $('#lf').onsubmit = async e => {
     e.preventDefault();
+    await syncFromCloud();
     const f = Object.fromEntries(new FormData(e.target));
     const uname = (f.u || '').trim().toLowerCase();
     const passRaw = String(f.p || '');
@@ -1931,4 +1998,18 @@ function route() {
 }
 
 addEventListener('hashchange', route);
-initUsers().then(route);
+syncFromCloud().then(initUsers).then(route);
+
+// مزامنة تلقائية في الخلفية عند العودة للصفحة أو كل 25 ثانية (بدون مقاطعة الكتابة في النماذج)
+function isTypingInForm() {
+  const el = document.activeElement;
+  return el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT');
+}
+window.addEventListener('focus', () => {
+  syncFromCloud().then(ok => { if (ok && !isTypingInForm()) route(); });
+});
+setInterval(() => {
+  if (document.visibilityState === 'visible' && !isTypingInForm()) {
+    syncFromCloud().then(ok => { if (ok && !isTypingInForm()) route(); });
+  }
+}, 25000);
