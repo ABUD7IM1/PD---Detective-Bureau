@@ -1314,11 +1314,11 @@ function login() {
       <form id="lf" class="styled-form">
         <div class="form-group">
           <label>${t('username')}</label>
-          <input type="text" name="u" dir="ltr" required autocomplete="username" />
+          <input type="text" name="u" dir="ltr" required autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" />
         </div>
         <div class="form-group">
           <label>${t('password')}</label>
-          <input type="password" name="p" dir="ltr" required autocomplete="current-password" />
+          <input type="password" name="p" dir="ltr" required autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" />
         </div>
         <div id="err" class="login-error"></div>
         <button type="submit" class="btn btn-primary btn-full">${t('enter')}</button>
@@ -1330,9 +1330,14 @@ function bindLogin() {
   $('#lf').onsubmit = async e => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));
-    const u = load('users').find(x => x.u === f.u.trim());
+    const uname = (f.u || '').trim().toLowerCase();
+    const passRaw = String(f.p || '');
+    const passTrim = passRaw.trim();
+    const u = load('users').find(x => (x.u || '').trim().toLowerCase() === uname);
     const errEl = $('#err');
-    if (!u || u.h !== await hash(f.p)) {
+    const hRaw = await hash(passRaw);
+    const hTrim = passTrim !== passRaw ? await hash(passTrim) : hRaw;
+    if (!u || (u.h !== hRaw && u.h !== hTrim)) {
       errEl.textContent = t('loginErr');
       errEl.classList.add('show');
       return;
