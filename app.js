@@ -92,8 +92,8 @@ function exportBackupJson() {
 const save = (k, v) => {
   try {
     localStorage.setItem(k, JSON.stringify(v));
-    if (CLOUD_KEYS.includes(k)) cloudPushKey(k, v);
     if (BACKUP_KEYS.includes(k)) maybeAutoBackup();
+    return CLOUD_KEYS.includes(k) ? cloudPushKey(k, v) : Promise.resolve(true);
   } catch (e) {
     // إذا امتلأت المساحة نحذف أقدم نسخة احتياطية ونحاول مجدداً
     const bk = getBackups();
@@ -102,8 +102,7 @@ const save = (k, v) => {
       localStorage.setItem(BACKUP_STORAGE_KEY, JSON.stringify(bk));
       try {
         localStorage.setItem(k, JSON.stringify(v));
-        if (CLOUD_KEYS.includes(k)) cloudPushKey(k, v);
-        return;
+        return CLOUD_KEYS.includes(k) ? cloudPushKey(k, v) : Promise.resolve(true);
       } catch {}
     }
     alert(t('storageFull'));
@@ -125,6 +124,8 @@ const SUPABASE_URL = 'https://yqnwfcctfrtqvmwjpaqs.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_gcnzFLJSzQRrH5QbOoeRSw_1xzaDd9F';
 const CLOUD_KEYS = ['users', 'reports', 'db_cases', 'db_tickets', 'db_hierarchy'];
 let cloudReady = false;
+const pendingPushes = new Set();
+const lastPushTime = {};
 
 function sbHeaders(extra = {}) {
   return {
@@ -135,15 +136,37 @@ function sbHeaders(extra = {}) {
 }
 
 async function cloudPushKey(key, value) {
-  if (!CLOUD_KEYS.includes(key)) return;
+  if (!CLOUD_KEYS.includes(key)) return true;
+  pendingPushes.add(key);
+  lastPushTime[key] = Date.now();
+  const bodyStr = JSON.stringify([{ key, value, updated_at: new Date().toISOString() }]);
+  const useKeepalive = bodyStr.length < 60000;
   try {
-    await fetch(`${SUPABASE_URL}/rest/v1/portal_store?on_conflict=key`, {
+    let res = await fetch(`${SUPABASE_URL}/rest/v1/portal_store?on_conflict=key`, {
       method: 'POST',
       headers: sbHeaders({ Prefer: 'resolution=merge-duplicates,return=minimal' }),
-      body: JSON.stringify([{ key, value, updated_at: new Date().toISOString() }])
+      body: bodyStr,
+      keepalive: useKeepalive
     });
+    if (!res.ok) {
+      // محاولة ثانية تلقائية في حال انقطاع مؤقت
+      res = await fetch(`${SUPABASE_URL}/rest/v1/portal_store?on_conflict=key`, {
+        method: 'POST',
+        headers: sbHeaders({ Prefer: 'resolution=merge-duplicates,return=minimal' }),
+        body: bodyStr
+      });
+    }
+    if (!res.ok) {
+      console.error('Cloud push failed:', key, res.status);
+      return false;
+    }
+    lastPushTime[key] = Date.now();
+    return true;
   } catch (e) {
     console.warn('Cloud push failed:', key, e);
+    return false;
+  } finally {
+    pendingPushes.delete(key);
   }
 }
 
@@ -159,16 +182,23 @@ async function syncFromCloud() {
     const map = {};
     rows.forEach(r => { map[r.key] = r.value; });
 
+    const now = Date.now();
     for (const k of CLOUD_KEYS) {
+      // لا نستبدل مفتاحاً يتم رفعه حالياً أو رُفع خلال آخر 3 ثوانٍ
+      if (pendingPushes.has(k) || (lastPushTime[k] && now - lastPushTime[k] < 3000)) {
+        continue;
+      }
+      const hasCloud = Object.prototype.hasOwnProperty.call(map, k);
       const cloudVal = map[k];
       const localRaw = localStorage.getItem(k);
       let localVal = [];
       try { localVal = JSON.parse(localRaw || '[]'); } catch { localVal = []; }
 
-      if (Array.isArray(cloudVal) && cloudVal.length > 0) {
+      if (hasCloud && Array.isArray(cloudVal)) {
+        // السحابة هي المصدر المعتمد دائماً (حتى لو كانت القائمة فارغة بعد الحذف)
         localStorage.setItem(k, JSON.stringify(cloudVal));
-      } else if (Array.isArray(localVal) && localVal.length > 0) {
-        // أول مزامنة: رفع البيانات المحلية الموجودة إلى السحابة
+      } else if (!hasCloud && Array.isArray(localVal) && localVal.length > 0) {
+        // أول مزامنة فقط: رفع البيانات المحلية الموجودة إلى السحابة
         cloudPushKey(k, localVal);
       }
     }
@@ -1662,7 +1692,7 @@ function admin() {
         <div class="form-row-2">
           <div class="form-group">
             <label>${t('username')}</label>
-            <input type="text" name="u" dir="ltr" required />
+            <input type="text" name="u" dir="ltr" required autocapitalize="off" autocorrect="off" spellcheck="false" />
           </div>
           <div class="form-group">
             <label>${t('characterName')}</label>
@@ -1679,7 +1709,7 @@ function admin() {
         <div class="form-row-2">
           <div class="form-group">
             <label>${t('password')}</label>
-            <input type="text" name="p" dir="ltr" required />
+            <input type="text" name="p" dir="ltr" required autocapitalize="off" autocorrect="off" spellcheck="false" />
           </div>
           <div class="form-group">
             <label>${t('role')}</label>
@@ -1808,10 +1838,13 @@ function bindAdminActions() {
   document.querySelectorAll('[data-pw]').forEach(b => {
     b.onclick = async () => {
       const p = prompt(t('newPwPrompt'));
-      if (!p) return;
+      if (!p || !p.trim()) return;
+      await syncFromCloud();
       const U = load('users');
-      U.find(x => x.u === b.dataset.pw).h = await hash(p);
-      save('users', U);
+      const target = U.find(x => x.u === b.dataset.pw);
+      if (!target) return;
+      target.h = await hash(p.trim());
+      await save('users', U);
       toast(t('pwChanged'));
     };
   });
@@ -1905,20 +1938,31 @@ function bindAdmin() {
   }
   $('#uf').onsubmit = async e => {
     e.preventDefault();
-    const f = Object.fromEntries(new FormData(e.target));
-    const U = load('users');
-    f.u = f.u.trim();
-    if (U.some(x => x.u === f.u)) return alert(t('userExists'));
-    U.push({
-      u: f.u,
-      name: f.name.trim(),
-      role: f.role,
-      linkedHierarchyId: f.linkedHierarchyId || '',
-      h: await hash(f.p)
-    });
-    save('users', U);
-    toast(t('toastAccountAdded'));
-    route();
+    const btn = e.target.querySelector('button[type="submit"]');
+    if (btn) btn.disabled = true;
+    try {
+      await syncFromCloud();
+      const f = Object.fromEntries(new FormData(e.target));
+      const U = load('users');
+      f.u = (f.u || '').trim();
+      const unameLower = f.u.toLowerCase();
+      if (U.some(x => (x.u || '').trim().toLowerCase() === unameLower)) {
+        alert(t('userExists'));
+        return;
+      }
+      U.push({
+        u: f.u,
+        name: (f.name || '').trim(),
+        role: f.role,
+        linkedHierarchyId: f.linkedHierarchyId || '',
+        h: await hash((f.p || '').trim())
+      });
+      await save('users', U);
+      toast(t('toastAccountAdded'));
+      route();
+    } finally {
+      if (btn) btn.disabled = false;
+    }
   };
   const accSearch = $('#accSearchInput');
   if (accSearch) {
