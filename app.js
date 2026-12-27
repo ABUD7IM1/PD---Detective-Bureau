@@ -490,7 +490,7 @@ function renderChrome(activePage) {
       (m ? railLink('new', 'new', 'fa-file-circle-plus', t('navNewReport')) : '') +
       (m ? railLink('tickets', 'tickets', 'fa-ticket', t('navTickets')) : '') +
       railLink('hierarchy', 'hierarchy', 'fa-sitemap', t('navHierarchy')) +
-      (isMapOpen() || isAdmin() ? railLink('map', 'map', 'fa-skull-crossbones', t('navMap')) : '') +
+      (m && (isMapOpen() || isAdmin()) ? railLink('map', 'map', 'fa-skull-crossbones', t('navMap')) : '') +
       (m && m.role === 'admin' ? railLink('admin', 'admin', 'fa-gear', t('navAdmin')) : '');
   }
 
@@ -1006,10 +1006,10 @@ function ticketsPage() {
 
   const recipients = getTicketRecipients();
   const allTickets = load('db_tickets');
-  // الإدارة ترى كل التذاكر، والمحقق لا يرى إلا تذاكره فقط (صاحب التذكرة فقط)
+  // الإدارة ترى كل التذاكر (بما فيها المغلقة)، والمحقق لا يرى إلا تذاكره المفتوحة وغير المخفية عنه
   const visibleTickets = adminMode
     ? allTickets
-    : allTickets.filter(tk => tk.owner === m.u);
+    : allTickets.filter(tk => tk.owner === m.u && tk.status !== 'closed' && tk.ownerVisible !== false);
 
   const selected = selectedTicketId ? visibleTickets.find(x => x.id === selectedTicketId) : null;
 
@@ -1101,10 +1101,24 @@ function ticketsPage() {
         </div>
         <div class="header-actions">
           ${ticketStatusBadge(selected.status)}
+          ${adminMode ? `
+            <span class="tag ${selected.ownerVisible === false || selected.status === 'closed' ? 'tag-muted' : 'tag-green'}">
+              <i class="fa-solid ${selected.ownerVisible === false || selected.status === 'closed' ? 'fa-eye-slash' : 'fa-eye'}"></i>
+              ${selected.ownerVisible === false || selected.status === 'closed' ? t('ticketHiddenFromOwner') : t('ticketVisibleToOwner')}
+            </span>
+            <button type="button" class="btn btn-outline btn-xs" id="tkToggleVisBtn">
+              <i class="fa-solid ${selected.ownerVisible === false ? 'fa-eye' : 'fa-eye-slash'}"></i>
+              <span>${selected.ownerVisible === false ? t('ticketShowOwnerBtn') : t('ticketHideOwnerBtn')}</span>
+            </button>
+            <button type="button" class="btn btn-outline btn-xs" id="tkRenameBtn">
+              <i class="fa-solid fa-pen"></i>
+              <span>${t('ticketRename')}</span>
+            </button>
+          ` : ''}
           ${selected.status !== 'closed'
-            ? `<button type="button" class="btn btn-outline btn-xs" id="tkReviewBtn">${t('ticketStatusReview')}</button>
+            ? `${adminMode ? `<button type="button" class="btn btn-outline btn-xs" id="tkReviewBtn">${t('ticketStatusReview')}</button>` : ''}
                <button type="button" class="btn btn-danger btn-xs" id="tkCloseBtn"><i class="fa-solid fa-lock"></i> ${t('ticketClose')}</button>`
-            : `<button type="button" class="btn btn-primary btn-xs" id="tkReopenBtn"><i class="fa-solid fa-lock-open"></i> ${t('ticketReopen')}</button>`}
+            : (adminMode ? `<button type="button" class="btn btn-primary btn-xs" id="tkReopenBtn"><i class="fa-solid fa-lock-open"></i> ${t('ticketReopen')}</button>` : '')}
         </div>
       </div>
 
@@ -1180,6 +1194,7 @@ function bindTickets() {
         subject: f.subject.trim(),
         priority: f.priority,
         status: 'open',
+        ownerVisible: true,
         createdAt: time,
         messages: [{ sender: m.name, isAdmin: isAdmin(), time, text: f.body.trim() }],
         logs: [{ time, actor: m.name, action: t('logOpened'), note: f.recipient }]
@@ -1223,6 +1238,11 @@ function bindTickets() {
     const tk = list.find(x => x.id === selectedTicketId);
     if (!tk) return;
     tk.status = newStatus;
+    if (newStatus === 'closed') {
+      tk.ownerVisible = false;
+      if (!isAdmin()) selectedTicketId = null;
+    }
+    tk.logs = tk.logs || [];
     tk.logs.push({ time: nowStr(), actor: m.name, action: t(logKey), note: '' });
     save('db_tickets', list);
     toast(t('toastSaved'));
@@ -1232,6 +1252,31 @@ function bindTickets() {
   if ($('#tkCloseBtn')) $('#tkCloseBtn').onclick = () => updateTkStatus('closed', 'logClosed');
   if ($('#tkReopenBtn')) $('#tkReopenBtn').onclick = () => updateTkStatus('open', 'logReopened');
   if ($('#tkReviewBtn')) $('#tkReviewBtn').onclick = () => updateTkStatus('review', 'logReview');
+  if ($('#tkToggleVisBtn') && isAdmin()) {
+    $('#tkToggleVisBtn').onclick = () => {
+      const list = load('db_tickets');
+      const tk = list.find(x => x.id === selectedTicketId);
+      if (!tk) return;
+      tk.ownerVisible = tk.ownerVisible === false ? true : false;
+      if (tk.ownerVisible && tk.status === 'closed') tk.status = 'open';
+      save('db_tickets', list);
+      toast(t('toastSaved'));
+      route();
+    };
+  }
+  if ($('#tkRenameBtn') && isAdmin()) {
+    $('#tkRenameBtn').onclick = () => {
+      const list = load('db_tickets');
+      const tk = list.find(x => x.id === selectedTicketId);
+      if (!tk) return;
+      const newName = prompt(t('ticketRenamePrompt'), tk.subject);
+      if (!newName || !newName.trim()) return;
+      tk.subject = newName.trim();
+      save('db_tickets', list);
+      toast(t('toastSaved'));
+      route();
+    };
+  }
 
   const logSearch = $('#tkLogsSearch');
   if (logSearch) {
@@ -1693,13 +1738,15 @@ function bindHierarchy() {
   }
 }
 
-// ---------- قسم العصابات (ملف عصابة كامل + إضافة كل شخص لحاله وسياراته) ----------
+// ---------- قسم العصابات (ملف عصابة كامل + صور البوس والكو بوس + بصمة كل شخص وسياراته — للمسجلين فقط) ----------
 let selectedMapPinId = null;
 let selectedGangMemberId = null;
 let gangCustomImg = '';
 let gangMemberDraftPhoto = '';
 let gangCarDraftPhoto = '';
 let gangOutfitDraftPhoto = '';
+let gangBossDraftPhoto = '';
+let gangCoBossDraftPhoto = '';
 let editingGangInfo = false;
 let gangPageNum = 0;
 
@@ -1743,6 +1790,7 @@ function normalizeGangMembers(gang) {
 }
 
 function mapPage() {
+  if (!me()) return login();
   const open = isMapOpen();
   const adminMode = isAdmin();
   if (!open && !adminMode) {
@@ -1802,11 +1850,23 @@ function mapPage() {
           <div class="form-row-2">
             <div class="form-group">
               <label>${t('gangBoss')}</label>
-              <input type="text" name="boss" value="${esc(gang.boss || '')}" placeholder="Boss name..." />
+              <div style="display:flex;align-items:center;gap:8px;">
+                <input type="text" name="boss" style="flex:1;" value="${esc(gang.boss || '')}" placeholder="Boss name..." />
+                <label class="btn btn-outline btn-xs" for="gangBossFile" style="cursor:pointer;" title="${t('gangBossPhoto')}">
+                  <i class="fa-solid fa-camera"></i>
+                  <input type="file" id="gangBossFile" accept="image/*" hidden />
+                </label>
+              </div>
             </div>
             <div class="form-group">
               <label>${t('gangCoBoss')}</label>
-              <input type="text" name="coBoss" value="${esc(gang.coBoss || '')}" placeholder="Co-Boss name..." />
+              <div style="display:flex;align-items:center;gap:8px;">
+                <input type="text" name="coBoss" style="flex:1;" value="${esc(gang.coBoss || '')}" placeholder="Co-Boss name..." />
+                <label class="btn btn-outline btn-xs" for="gangCoBossFile" style="cursor:pointer;" title="${t('gangCoBossPhoto')}">
+                  <i class="fa-solid fa-camera"></i>
+                  <input type="file" id="gangCoBossFile" accept="image/*" hidden />
+                </label>
+              </div>
             </div>
           </div>
           <div class="form-row-2">
@@ -1840,14 +1900,14 @@ function mapPage() {
           <div class="gf-box">
             <span class="gf-box-title">${t('gangBoss')}</span>
             <div class="gf-lead-person">
-              <div class="gf-lead-avatar"><i class="fa-solid fa-user"></i></div>
+              <div class="gf-lead-avatar">${gang.bossPhoto ? `<img src="${esc(gang.bossPhoto)}" alt="Boss" />` : `<i class="fa-solid fa-user"></i>`}</div>
               <strong style="font-size:1rem;">${esc(gang.boss || '—')}</strong>
             </div>
           </div>
           <div class="gf-box">
             <span class="gf-box-title">${t('gangCoBoss')}</span>
             <div class="gf-lead-person">
-              <div class="gf-lead-avatar"><i class="fa-solid fa-user"></i></div>
+              <div class="gf-lead-avatar">${gang.coBossPhoto ? `<img src="${esc(gang.coBossPhoto)}" alt="Co-Boss" />` : `<i class="fa-solid fa-user"></i>`}</div>
               <strong style="font-size:1rem;">${esc(gang.coBoss || '—')}</strong>
             </div>
           </div>
@@ -1891,14 +1951,20 @@ function mapPage() {
               <input type="text" name="role" placeholder="${t('gangMemberRolePh')}" />
             </div>
           </div>
-          <div class="form-group">
-            <label>${t('gangMemberPhoto')}</label>
-            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-              <label class="btn btn-outline btn-xs" for="gangMemberPhotoFile" style="cursor:pointer;">
-                <i class="fa-solid fa-upload"></i> ${t('hierUploadAvatar')}
-                <input type="file" id="gangMemberPhotoFile" accept="image/*" hidden />
-              </label>
-              ${gangMemberDraftPhoto ? `<img src="${gangMemberDraftPhoto}" alt="" style="width:42px;height:42px;border-radius:50%;object-fit:cover;border:2px solid #f5b301;" />` : ''}
+          <div class="form-row-2">
+            <div class="form-group">
+              <label><i class="fa-solid fa-fingerprint" style="color:#f5b301;"></i> ${t('gangMemberFingerprint')}</label>
+              <input type="text" name="fingerprint" dir="ltr" placeholder="${t('gangMemberFingerprintPh')}" />
+            </div>
+            <div class="form-group">
+              <label>${t('gangMemberPhoto')}</label>
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <label class="btn btn-outline btn-xs" for="gangMemberPhotoFile" style="cursor:pointer;">
+                  <i class="fa-solid fa-upload"></i> ${t('hierUploadAvatar')}
+                  <input type="file" id="gangMemberPhotoFile" accept="image/*" hidden />
+                </label>
+                ${gangMemberDraftPhoto ? `<img src="${gangMemberDraftPhoto}" alt="" style="width:42px;height:42px;border-radius:50%;object-fit:cover;border:2px solid #f5b301;" />` : ''}
+              </div>
             </div>
           </div>
           <div class="form-actions">
@@ -1916,7 +1982,19 @@ function mapPage() {
             </div>
             <div style="flex:1;min-width:0;">
               <h3 style="margin:0;font-size:1.35rem;color:var(--fg-strong);">${esc(activeMember.name)}</h3>
-              ${activeMember.role ? `<span class="tag" style="margin-top:6px;">${esc(activeMember.role)}</span>` : ''}
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center;">
+                ${activeMember.role ? `<span class="tag">${esc(activeMember.role)}</span>` : ''}
+                ${activeMember.fingerprint ? `
+                  <button type="button" class="hier-discord-btn" style="margin-top:0;" data-copyfp="${esc(activeMember.fingerprint)}" dir="ltr">
+                    <i class="fa-solid fa-fingerprint"></i>
+                    <span>${esc(activeMember.fingerprint)}</span>
+                  </button>` : ''}
+                ${adminMode ? `
+                  <label class="btn btn-outline btn-xs" for="editMemberPhotoFile" style="cursor:pointer;">
+                    <i class="fa-solid fa-camera"></i> ${t('gangChangePhoto')}
+                    <input type="file" id="editMemberPhotoFile" accept="image/*" hidden />
+                  </label>` : ''}
+              </div>
             </div>
             <button type="button" id="closeMemberModalBtn" class="btn btn-outline btn-xs">${t('mapCloseModal')}</button>
           </div>
@@ -2137,6 +2215,8 @@ function bindMap() {
     $('#toggleEditGangInfoBtn').onclick = () => {
       editingGangInfo = !editingGangInfo;
       gangOutfitDraftPhoto = '';
+      gangBossDraftPhoto = '';
+      gangCoBossDraftPhoto = '';
       route();
     };
   }
@@ -2144,7 +2224,30 @@ function bindMap() {
     $('#cancelEditGangInfoBtn').onclick = () => {
       editingGangInfo = false;
       gangOutfitDraftPhoto = '';
+      gangBossDraftPhoto = '';
+      gangCoBossDraftPhoto = '';
       route();
+    };
+  }
+
+  const bossFile = $('#gangBossFile');
+  if (bossFile) {
+    bossFile.onchange = async e => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      gangBossDraftPhoto = await readAvatarImg(f);
+      toast(t('toastSaved'));
+      e.target.value = '';
+    };
+  }
+  const coBossFile = $('#gangCoBossFile');
+  if (coBossFile) {
+    coBossFile.onchange = async e => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      gangCoBossDraftPhoto = await readAvatarImg(f);
+      toast(t('toastSaved'));
+      e.target.value = '';
     };
   }
 
@@ -2173,9 +2276,13 @@ function bindMap() {
       g.outfitText = (f.outfitText || '').trim();
       g.notes = (f.notes || '').trim();
       if (gangOutfitDraftPhoto) g.outfitImg = gangOutfitDraftPhoto;
+      if (gangBossDraftPhoto) g.bossPhoto = gangBossDraftPhoto;
+      if (gangCoBossDraftPhoto) g.coBossPhoto = gangCoBossDraftPhoto;
       save('db_map', pins);
       editingGangInfo = false;
       gangOutfitDraftPhoto = '';
+      gangBossDraftPhoto = '';
+      gangCoBossDraftPhoto = '';
       toast(t('toastSaved'));
       route();
     };
@@ -2277,6 +2384,7 @@ function bindMap() {
         id: uid(),
         name: (f.name || '').trim(),
         role: (f.role || '').trim(),
+        fingerprint: (f.fingerprint || '').trim(),
         photo: gangMemberDraftPhoto || '',
         cars: []
       };
@@ -2284,6 +2392,32 @@ function bindMap() {
       delete g.names;
       save('db_map', pins);
       gangMemberDraftPhoto = '';
+      toast(t('toastSaved'));
+      route();
+    };
+  }
+
+  document.querySelectorAll('[data-copyfp]').forEach(b => {
+    b.onclick = () => {
+      navigator.clipboard?.writeText(b.dataset.copyfp).catch(() => {});
+      toast(t('gangFingerprintCopied'));
+    };
+  });
+
+  const editMbPhotoFile = $('#editMemberPhotoFile');
+  if (editMbPhotoFile && selectedMapPinId && selectedGangMemberId) {
+    editMbPhotoFile.onchange = async e => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      const img = await readAvatarImg(f);
+      const pins = load('db_map');
+      const g = pins.find(p => p.id === selectedMapPinId);
+      if (!g) return;
+      g.members = normalizeGangMembers(g);
+      const mb = g.members.find(x => x.id === selectedGangMemberId);
+      if (!mb) return;
+      mb.photo = img;
+      save('db_map', pins);
       toast(t('toastSaved'));
       route();
     };
@@ -2990,11 +3124,12 @@ function route() {
   const h = location.hash.slice(1) || 'home';
   const [p, ...rest] = h.split('/');
   const arg = rest.join('/');
-  const open = ['home', 'login', 'view', 'hierarchy', 'profile', 'map'];
+  const open = ['home', 'login', 'view', 'hierarchy', 'profile'];
   let page = p;
   if (!open.includes(p) && !me()) page = 'login';
   if (p === 'profile' && !arg && !me()) page = 'login';
   if (p === 'tickets' && !me()) page = 'login';
+  if (p === 'map' && !me()) page = 'login';
   if (p === 'admin' && !isAdmin()) page = 'home';
 
   renderChrome(page);
