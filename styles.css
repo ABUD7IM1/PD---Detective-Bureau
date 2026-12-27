@@ -2806,3 +2806,268 @@ html[dir="ltr"] .hier-card-admin {
   .gang-center-hub { order: -1; }
   .gang-col-left .gang-node { flex-direction: row; text-align: start; }
 }
+
+
+/* ==========================================================
+   Gang File Dossier View (نفس تصميم ملف العصابة في الصورة)
+   ========================================================== */
+.gf-shell {
+  border-radius: 22px;
+  overflow: hidden;
+  border: 1px solid rgba(245, 179, 1, 0.34);
+  background:
+    radial-gradient(circle at 50% 28%, rgba(245, 179, 1, 0.08) 0%, rgba(10, 12, 16, 0.98) 62%),
+    #090b10;
+  color: #f8fafc;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.gf-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid rgba(245, 179, 1, 0.22);
+}
+
+.gf-identity {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.gf-emblem-lg {
+  width: 86px;
+  height: 86px;
+  border-radius: 50%;
+  border: 2px solid #f5b301;
+  background: #0d111a;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: #f5b301;
+  font-size: 2rem;
+  box-shadow: 0 0 24px rgba(245, 179, 1, 0.28);
+  flex-shrink: 0;
+}
+
+.gf-emblem-lg img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gf-title {
+  margin: 0;
+  font-size: clamp(1.5rem, 3vw, 2.2rem);
+  font-weight: 900;
+  color: #ffffff;
+}
+
+.gf-meta-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+  font-size: 0.82rem;
+  color: #cbd5e1;
+}
+
+.gf-loc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: rgba(245, 179, 1, 0.12);
+  border: 1px solid rgba(245, 179, 1, 0.35);
+  color: #fde68a;
+  font-weight: 700;
+}
+
+.gf-sec-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-family: var(--font-display);
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: #f5b301;
+  letter-spacing: 0.08em;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed rgba(245, 179, 1, 0.25);
+}
+
+.gf-lead-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.gf-box {
+  background: rgba(15, 18, 26, 0.88);
+  border: 1px solid rgba(245, 179, 1, 0.32);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 130px;
+}
+
+.gf-box-title {
+  font-family: var(--font-display);
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #f5b301;
+  letter-spacing: 0.08em;
+}
+
+.gf-lead-person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.gf-lead-avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 2px solid rgba(245, 179, 1, 0.65);
+  background: #1a2234;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: #64748b;
+  font-size: 1.4rem;
+  flex-shrink: 0;
+}
+
+.gf-lead-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gf-outfit-img {
+  width: 100%;
+  height: 92px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid rgba(245, 179, 1, 0.3);
+}
+
+.gf-members-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 16px;
+  padding: 6px 0;
+}
+
+.gf-member-tile {
+  background: transparent;
+  border: 0;
+  padding: 6px;
+  border-radius: 14px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: #f8fafc;
+  transition: transform 0.16s, background 0.16s;
+}
+
+.gf-member-tile:hover {
+  transform: translateY(-3px);
+  background: rgba(245, 179, 1, 0.1);
+}
+
+.gf-member-circle {
+  position: relative;
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  border: 2px solid rgba(245, 179, 1, 0.65);
+  background: #141925;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: #64748b;
+  font-size: 1.5rem;
+  box-shadow: 0 0 16px rgba(245, 179, 1, 0.16);
+}
+
+.gf-member-circle img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gf-member-cars-badge {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  background: #f5b301;
+  color: #090b10;
+  font-size: 0.65rem;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 2px solid #090b10;
+}
+
+.gf-member-name {
+  font-size: 0.82rem;
+  font-weight: 800;
+  text-align: center;
+  color: #f8fafc;
+  word-break: break-word;
+}
+
+.gf-car-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(var(--ov-rgb), 0.04);
+  border: 1px solid var(--border-subtle);
+  border-inline-start: 3px solid #f5b301;
+}
+
+.gf-car-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.gf-car-img {
+  width: 64px;
+  height: 44px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+@media (max-width: 960px) {
+  .gf-lead-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 560px) {
+  .gf-lead-grid {
+    grid-template-columns: 1fr;
+  }
+}

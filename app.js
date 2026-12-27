@@ -210,18 +210,17 @@ async function syncFromCloud() {
   }
 }
 
-// ---------- الصور العسكرية الاحترافية (عيال وبنات) + رفع صورة خاصة ----------
+// ---------- الصور العسكرية الاحترافية (أسماء بالإنجليزي بدون الضابطة المحجبة) ----------
 const POLICE_AVATARS = [
-  { id: 'm1', label: 'رئيس / ضابط', src: 'assets/avatars/police-m1.jpg' },
-  { id: 'm2', label: 'محقق عسكري', src: 'assets/avatars/police-m2.jpg' },
-  { id: 'f1', label: 'ضابطة محجبة', src: 'assets/avatars/police-f1.jpg' },
-  { id: 'f2', label: 'ضابطة عسكرية', src: 'assets/avatars/police-f2.jpg' }
+  { id: 'm1', label: 'Police Chief', src: 'assets/avatars/police-m1.jpg' },
+  { id: 'm2', label: 'Male Detective', src: 'assets/avatars/police-m2.jpg' },
+  { id: 'f2', label: 'Female Officer', src: 'assets/avatars/police-f2.jpg' }
 ];
 
 function getAvatarSrc(avatar) {
   if (!avatar) return POLICE_AVATARS[0].src;
   if (avatar.startsWith('data:') || avatar.startsWith('http') || avatar.startsWith('assets/')) return avatar;
-  const legacyMap = { m3: 'm2', m4: 'm1', f3: 'f2', f4: 'f1' };
+  const legacyMap = { m3: 'm2', m4: 'm1', f1: 'f2', f3: 'f2', f4: 'f2' };
   const key = legacyMap[avatar] || avatar;
   const found = POLICE_AVATARS.find(a => a.id === key);
   return found ? found.src : POLICE_AVATARS[0].src;
@@ -1694,9 +1693,14 @@ function bindHierarchy() {
   }
 }
 
-// ---------- قسم العصابات (شبكة العصابات - بدون صور عسكرية + تحكم كامل بالمكان) ----------
+// ---------- قسم العصابات (ملف عصابة كامل + إضافة كل شخص لحاله وسياراته) ----------
 let selectedMapPinId = null;
+let selectedGangMemberId = null;
 let gangCustomImg = '';
+let gangMemberDraftPhoto = '';
+let gangCarDraftPhoto = '';
+let gangOutfitDraftPhoto = '';
+let editingGangInfo = false;
 let gangPageNum = 0;
 
 function drawGangCircuits() {
@@ -1708,7 +1712,6 @@ function drawGangCircuits() {
   if (!aRect.width || !aRect.height) return;
   svg.setAttribute('viewBox', `0 0 ${aRect.width} ${aRect.height}`);
   const hRect = hub.getBoundingClientRect();
-  const hx = hRect.left - aRect.left + hRect.width / 2;
   const hy = hRect.top - aRect.top + hRect.height / 2;
   const nodes = arena.querySelectorAll('.gang-node');
   let paths = `<defs><filter id="gangGlow"><feGaussianBlur stdDeviation="2.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`;
@@ -1729,6 +1732,16 @@ function drawGangCircuits() {
   svg.innerHTML = paths;
 }
 
+function normalizeGangMembers(gang) {
+  const members = Array.isArray(gang.members) ? [...gang.members] : [];
+  if (!members.length && Array.isArray(gang.names) && gang.names.length) {
+    gang.names.forEach((nm, i) => {
+      members.push({ id: 'legacy-' + i, name: nm, role: '', photo: '', cars: [] });
+    });
+  }
+  return members;
+}
+
 function mapPage() {
   const open = isMapOpen();
   const adminMode = isAdmin();
@@ -1746,6 +1759,211 @@ function mapPage() {
     side: g.side || (idx % 2 === 0 ? 'right' : 'left')
   }));
 
+  // ===== عرض ملف العصابة الكامل (نفس الصورة: البوس، الكو بوس، الملابس، الملاحظات، الأعضاء وكل شخص بسياراته) =====
+  if (selectedMapPinId) {
+    const gang = allGangs.find(p => p.id === selectedMapPinId);
+    if (gang) {
+      const members = normalizeGangMembers(gang);
+      const activeMember = selectedGangMemberId ? members.find(x => x.id === selectedGangMemberId) : null;
+      const hasGangImg = gang.avatar && (gang.avatar.startsWith('data:') || gang.avatar.startsWith('http'));
+
+      return `
+      <div class="gf-shell">
+        <div class="gf-top">
+          <div class="gf-identity">
+            <div class="gf-emblem-lg">
+              ${hasGangImg ? `<img src="${esc(gang.avatar)}" alt="${esc(gang.name)}" />` : `<i class="fa-solid fa-skull" aria-hidden="true"></i>`}
+            </div>
+            <div>
+              <h2 class="gf-title">${esc(gang.name)}</h2>
+              <div class="gf-meta-line">
+                ${gang.category ? `<span class="gf-loc-pill"><i class="fa-solid fa-location-dot"></i> ${esc(gang.category)}</span>` : ''}
+                <span class="tag">${t('gangMembersTitle')}: ${members.length}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="header-actions">
+            <button type="button" id="gangBackBtn" class="btn btn-outline btn-sm">
+              <i class="fa-solid fa-arrow-right"></i> ${t('gangBack')}
+            </button>
+            ${adminMode ? `
+              <button type="button" id="gangMoveUpBtn" class="btn btn-outline btn-xs" title="${t('gangMoveUp')}"><i class="fa-solid fa-arrow-up"></i></button>
+              <button type="button" id="gangMoveDownBtn" class="btn btn-outline btn-xs" title="${t('gangMoveDown')}"><i class="fa-solid fa-arrow-down"></i></button>
+              <button type="button" id="gangSwitchSideBtn" class="btn btn-outline btn-xs" title="${t('gangSwitchSide')}"><i class="fa-solid fa-right-left"></i></button>
+              <button type="button" id="toggleEditGangInfoBtn" class="btn btn-primary btn-xs"><i class="fa-solid fa-pen"></i> ${t('gangEditInfo')}</button>
+              <button type="button" id="delMapPinBtn" class="btn btn-danger btn-xs"><i class="fa-solid fa-trash"></i> ${t('del')}</button>
+            ` : ''}
+          </div>
+        </div>
+
+        ${adminMode && editingGangInfo ? `
+        <form id="editGangInfoForm" class="styled-form" style="padding:16px;border-radius:14px;background:rgba(255,255,255,.03);border:1px solid rgba(245,179,1,.3);">
+          <div class="form-row-2">
+            <div class="form-group">
+              <label>${t('gangBoss')}</label>
+              <input type="text" name="boss" value="${esc(gang.boss || '')}" placeholder="Boss name..." />
+            </div>
+            <div class="form-group">
+              <label>${t('gangCoBoss')}</label>
+              <input type="text" name="coBoss" value="${esc(gang.coBoss || '')}" placeholder="Co-Boss name..." />
+            </div>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label>${t('mapPinCat')}</label>
+              <input type="text" name="category" value="${esc(gang.category || '')}" placeholder="${t('mapPinCatPh')}" />
+            </div>
+            <div class="form-group">
+              <label>${t('gangOutfit')}</label>
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <input type="text" name="outfitText" style="flex:1;" value="${esc(gang.outfitText || '')}" placeholder="Black / Brown..." />
+                <label class="btn btn-outline btn-xs" for="gangOutfitFile" style="cursor:pointer;">
+                  <i class="fa-solid fa-upload"></i> ${t('hierUploadAvatar')}
+                  <input type="file" id="gangOutfitFile" accept="image/*" hidden />
+                </label>
+              </div>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>${t('gangNotes')}</label>
+            <textarea name="notes" style="min-height:70px;">${esc(gang.notes || '')}</textarea>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary btn-sm"><i class="fa-solid fa-floppy-disk"></i> ${t('save')}</button>
+            <button type="button" id="cancelEditGangInfoBtn" class="btn btn-outline btn-sm">${t('cancel')}</button>
+          </div>
+        </form>` : ''}
+
+        <div class="gf-sec-label"><span>${t('gangLeadership')}</span></div>
+        <div class="gf-lead-grid">
+          <div class="gf-box">
+            <span class="gf-box-title">${t('gangBoss')}</span>
+            <div class="gf-lead-person">
+              <div class="gf-lead-avatar"><i class="fa-solid fa-user"></i></div>
+              <strong style="font-size:1rem;">${esc(gang.boss || '—')}</strong>
+            </div>
+          </div>
+          <div class="gf-box">
+            <span class="gf-box-title">${t('gangCoBoss')}</span>
+            <div class="gf-lead-person">
+              <div class="gf-lead-avatar"><i class="fa-solid fa-user"></i></div>
+              <strong style="font-size:1rem;">${esc(gang.coBoss || '—')}</strong>
+            </div>
+          </div>
+          <div class="gf-box">
+            <span class="gf-box-title">${t('gangOutfit')}</span>
+            ${gang.outfitImg ? `<img src="${esc(gang.outfitImg)}" alt="Outfit" class="gf-outfit-img" />` : ''}
+            <span style="font-size:.86rem;color:#cbd5e1;">${esc(gang.outfitText || (gang.outfitImg ? '' : '—'))}</span>
+          </div>
+          <div class="gf-box">
+            <span class="gf-box-title">${t('gangNotes')}</span>
+            <p style="margin:0;font-size:.86rem;color:#cbd5e1;white-space:pre-wrap;">${esc(gang.notes || '—')}</p>
+          </div>
+        </div>
+
+        <div class="gf-sec-label">
+          <span>${t('gangMembersTitle')} (${members.length})</span>
+        </div>
+
+        ${members.length
+          ? `<div class="gf-members-grid">${members.map(mb => `
+              <button type="button" class="gf-member-tile" data-openmember="${esc(mb.id)}">
+                <div class="gf-member-circle">
+                  ${mb.photo ? `<img src="${esc(mb.photo)}" alt="${esc(mb.name)}" />` : `<i class="fa-solid fa-user"></i>`}
+                  <span class="gf-member-cars-badge" title="${t('gangCarsTitle')}"><i class="fa-solid fa-car" style="font-size:.58rem;"></i> ${(mb.cars || []).length}</span>
+                </div>
+                <span class="gf-member-name">${esc(mb.name)}</span>
+                ${mb.role ? `<span style="font-size:.7rem;color:#f5b301;">${esc(mb.role)}</span>` : ''}
+              </button>`).join('')}</div>`
+          : `<div class="empty-state" style="border-color:rgba(245,179,1,.25);"><i class="fa-solid fa-users"></i><span>${t('gangNoMembers')}</span></div>`}
+
+        ${adminMode ? `
+        <form id="addGangMemberForm" class="styled-form" style="padding:16px;border-radius:14px;background:rgba(255,255,255,.03);border:1px solid rgba(245,179,1,.25);">
+          <h4 style="margin:0 0 6px;color:#f5b301;"><i class="fa-solid fa-user-plus"></i> ${t('gangAddMemberTitle')}</h4>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label>${t('gangMemberName')}</label>
+              <input type="text" name="name" required placeholder="${t('gangMemberNamePh')}" />
+            </div>
+            <div class="form-group">
+              <label>${t('gangMemberRole')}</label>
+              <input type="text" name="role" placeholder="${t('gangMemberRolePh')}" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>${t('gangMemberPhoto')}</label>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <label class="btn btn-outline btn-xs" for="gangMemberPhotoFile" style="cursor:pointer;">
+                <i class="fa-solid fa-upload"></i> ${t('hierUploadAvatar')}
+                <input type="file" id="gangMemberPhotoFile" accept="image/*" hidden />
+              </label>
+              ${gangMemberDraftPhoto ? `<img src="${gangMemberDraftPhoto}" alt="" style="width:42px;height:42px;border-radius:50%;object-fit:cover;border:2px solid #f5b301;" />` : ''}
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary btn-sm"><i class="fa-solid fa-plus"></i> ${t('gangAddMemberBtn')}</button>
+          </div>
+        </form>` : ''}
+      </div>
+
+      ${activeMember ? `
+      <div class="map-modal-overlay" id="memberModalOverlay">
+        <div class="map-modal-box">
+          <div class="map-modal-head">
+            <div class="gf-member-circle" style="width:74px;height:74px;font-size:1.8rem;">
+              ${activeMember.photo ? `<img src="${esc(activeMember.photo)}" alt="${esc(activeMember.name)}" />` : `<i class="fa-solid fa-user"></i>`}
+            </div>
+            <div style="flex:1;min-width:0;">
+              <h3 style="margin:0;font-size:1.35rem;color:var(--fg-strong);">${esc(activeMember.name)}</h3>
+              ${activeMember.role ? `<span class="tag" style="margin-top:6px;">${esc(activeMember.role)}</span>` : ''}
+            </div>
+            <button type="button" id="closeMemberModalBtn" class="btn btn-outline btn-xs">${t('mapCloseModal')}</button>
+          </div>
+
+          <div>
+            <h4 style="margin:0 0 10px;color:#f5b301;"><i class="fa-solid fa-car"></i> ${t('gangCarsTitle')} (${(activeMember.cars || []).length})</h4>
+            ${(activeMember.cars || []).length
+              ? `<div class="tk-log-list">${activeMember.cars.map((car, cIdx) => `
+                  <div class="gf-car-card">
+                    <div class="gf-car-info">
+                      ${car.photo ? `<img src="${esc(car.photo)}" alt="${esc(car.name)}" class="gf-car-img" />` : `<i class="fa-solid fa-car" style="font-size:1.3rem;color:#f5b301;"></i>`}
+                      <div>
+                        <strong style="display:block;color:var(--fg-strong);">${esc(car.name)}</strong>
+                        ${car.plate ? `<span style="font-size:.78rem;color:var(--text-muted);">${esc(car.plate)}</span>` : ''}
+                      </div>
+                    </div>
+                    ${adminMode ? `<button type="button" class="btn btn-danger btn-xs" data-delmembercar="${cIdx}"><i class="fa-solid fa-trash"></i></button>` : ''}
+                  </div>`).join('')}</div>`
+              : `<div style="font-size:.86rem;color:var(--text-muted);">${t('gangNoCars')}</div>`}
+
+            ${adminMode ? `
+            <form id="addMemberCarForm" class="styled-form" style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--border-subtle);">
+              <div class="form-row-2">
+                <input type="text" name="name" class="compact-input" required placeholder="${t('gangCarNamePh')}" />
+                <input type="text" name="plate" class="compact-input" placeholder="${t('gangCarPlatePh')}" />
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                <label class="btn btn-outline btn-xs" for="gangCarPhotoFile" style="cursor:pointer;">
+                  <i class="fa-solid fa-camera"></i> ${t('gangCarPhoto')}
+                  <input type="file" id="gangCarPhotoFile" accept="image/*" hidden />
+                </label>
+                ${gangCarDraftPhoto ? `<img src="${gangCarDraftPhoto}" alt="" style="width:52px;height:36px;border-radius:6px;object-fit:cover;border:1px solid #f5b301;" />` : ''}
+                <button type="submit" class="btn btn-primary btn-xs"><i class="fa-solid fa-plus"></i> ${t('gangAddCarBtn')}</button>
+              </div>
+            </form>` : ''}
+          </div>
+
+          ${adminMode ? `
+          <div style="padding-top:12px;border-top:1px dashed var(--border-subtle);display:flex;justify-content:flex-end;">
+            <button type="button" id="delGangMemberBtn" class="btn btn-danger btn-xs"><i class="fa-solid fa-trash"></i> ${t('del')}</button>
+          </div>` : ''}
+        </div>
+      </div>` : ''}`;
+    }
+  }
+
+  // ===== العرض الرئيسي لقسم العصابات (بدون شريط سري للغاية) =====
   const rightAll = allGangs.filter(g => g.side === 'right');
   const leftAll = allGangs.filter(g => g.side === 'left');
   const totalPages = Math.max(1, Math.ceil(Math.max(rightAll.length, leftAll.length) / 6));
@@ -1753,11 +1971,10 @@ function mapPage() {
 
   const rightSlice = rightAll.slice(gangPageNum * 6, gangPageNum * 6 + 6);
   const leftSlice = leftAll.slice(gangPageNum * 6, gangPageNum * 6 + 6);
-  const activePin = selectedMapPinId ? allGangs.find(p => p.id === selectedMapPinId) : null;
 
   const gangCard = (g, fileNum) => {
     const hasImg = g.avatar && (g.avatar.startsWith('data:') || g.avatar.startsWith('http'));
-    const count = (g.names?.length || 0) + (g.items?.length || 0);
+    const count = normalizeGangMembers(g).length;
     return `
     <button type="button" class="gang-node" data-openpin="${g.id}">
       <div class="gang-emblem">
@@ -1795,13 +2012,12 @@ function mapPage() {
   </div>
 
   <div class="gang-board-shell" style="margin-bottom:20px;">
-    <div class="gang-classified-bar" dir="ltr">TOP SECRET // LSPD DETECTIVE BUREAU // EYES ONLY — سري للغاية</div>
     <div class="gang-board-header">
       <div class="gang-brand">
         <img src="${LOGO}" alt="Detective Bureau" />
         <div class="gang-brand-text">
           <h2>${t('mapTitle')}</h2>
-          <span dir="ltr">GANG NETWORK • ${allGangs.length} FILES</span>
+          <span dir="ltr">GANGS • ${allGangs.length} FILES</span>
         </div>
       </div>
       <span class="tag" dir="ltr">PAGE ${String(gangPageNum + 1).padStart(2, '0')} / ${String(totalPages).padStart(2, '0')}</span>
@@ -1875,70 +2091,6 @@ function mapPage() {
         </button>
       </div>
     </form>
-  </div>` : ''}
-
-  ${activePin ? `
-  <div class="map-modal-overlay" id="mapModalOverlay">
-    <div class="map-modal-box">
-      <div class="map-modal-head">
-        <div class="gang-emblem" style="width:72px;height:72px;font-size:1.8rem;">
-          ${activePin.avatar && (activePin.avatar.startsWith('data:') || activePin.avatar.startsWith('http'))
-            ? `<img src="${esc(activePin.avatar)}" alt="${esc(activePin.name)}" />`
-            : `<i class="fa-solid fa-skull" aria-hidden="true"></i>`}
-        </div>
-        <div style="flex:1;min-width:0;">
-          <h3 style="margin:0;font-size:1.35rem;color:var(--fg-strong);">${esc(activePin.name)}</h3>
-          ${activePin.category ? `<span class="tag" style="margin-top:6px;">${esc(activePin.category)}</span>` : ''}
-        </div>
-        <button type="button" id="closeMapModalBtn" class="btn btn-outline btn-xs">${t('mapCloseModal')}</button>
-      </div>
-
-      ${adminMode ? `
-      <div class="header-actions" style="padding-bottom:10px;border-bottom:1px dashed var(--border-subtle);">
-        <button type="button" id="gangMoveUpBtn" class="btn btn-outline btn-xs"><i class="fa-solid fa-arrow-up"></i> ${t('gangMoveUp')}</button>
-        <button type="button" id="gangMoveDownBtn" class="btn btn-outline btn-xs"><i class="fa-solid fa-arrow-down"></i> ${t('gangMoveDown')}</button>
-        <button type="button" id="gangSwitchSideBtn" class="btn btn-outline btn-xs"><i class="fa-solid fa-right-left"></i> ${t('gangSwitchSide')}</button>
-      </div>` : ''}
-
-      <div>
-        <h4 style="margin:0 0 10px;color:var(--accent-bright);"><i class="fa-solid fa-users"></i> ${t('mapRelatedNames')}</h4>
-        ${(activePin.names || []).length
-          ? `<div class="map-chips">${activePin.names.map((nm, idx) => `
-              <span class="map-chip">
-                <span>${esc(nm)}</span>
-                ${adminMode ? `<button type="button" data-delpinname="${idx}">×</button>` : ''}
-              </span>`).join('')}</div>`
-          : `<div style="font-size:.86rem;color:var(--text-muted);">${t('mapNoItems')}</div>`}
-        ${adminMode ? `
-          <form id="addPinNameForm" class="header-actions" style="margin-top:10px;">
-            <input type="text" name="val" class="compact-input" style="flex:1;" required placeholder="${t('mapAddNamePh')}" />
-            <button type="submit" class="btn btn-primary btn-xs">${t('mapAddBtn')}</button>
-          </form>` : ''}
-      </div>
-
-      <div>
-        <h4 style="margin:0 0 10px;color:var(--accent-bright);"><i class="fa-solid fa-box-archive"></i> ${t('mapRelatedItems')}</h4>
-        ${(activePin.items || []).length
-          ? `<div class="tk-log-list">${activePin.items.map((it, idx) => `
-              <div class="tk-log-row">
-                <span>${esc(it)}</span>
-                ${adminMode ? `<button type="button" class="btn btn-danger btn-xs" data-delpinitem="${idx}"><i class="fa-solid fa-trash"></i></button>` : ''}
-              </div>`).join('')}</div>`
-          : `<div style="font-size:.86rem;color:var(--text-muted);">${t('mapNoItems')}</div>`}
-        ${adminMode ? `
-          <form id="addPinItemForm" class="header-actions" style="margin-top:10px;">
-            <input type="text" name="val" class="compact-input" style="flex:1;" required placeholder="${t('mapAddItemPh')}" />
-            <button type="submit" class="btn btn-primary btn-xs">${t('mapAddBtn')}</button>
-          </form>` : ''}
-      </div>
-
-      ${adminMode ? `
-        <div style="padding-top:12px;border-top:1px dashed var(--border-subtle);display:flex;justify-content:flex-end;">
-          <button type="button" id="delMapPinBtn" class="btn btn-danger btn-xs">
-            <i class="fa-solid fa-trash"></i> ${t('del')}
-          </button>
-        </div>` : ''}
-    </div>
   </div>` : ''}`;
 }
 
@@ -1966,9 +2118,68 @@ function bindMap() {
   document.querySelectorAll('[data-openpin]').forEach(btn => {
     btn.onclick = () => {
       selectedMapPinId = btn.dataset.openpin;
+      selectedGangMemberId = null;
+      editingGangInfo = false;
       route();
     };
   });
+
+  if ($('#gangBackBtn')) {
+    $('#gangBackBtn').onclick = () => {
+      selectedMapPinId = null;
+      selectedGangMemberId = null;
+      editingGangInfo = false;
+      route();
+    };
+  }
+
+  if ($('#toggleEditGangInfoBtn')) {
+    $('#toggleEditGangInfoBtn').onclick = () => {
+      editingGangInfo = !editingGangInfo;
+      gangOutfitDraftPhoto = '';
+      route();
+    };
+  }
+  if ($('#cancelEditGangInfoBtn')) {
+    $('#cancelEditGangInfoBtn').onclick = () => {
+      editingGangInfo = false;
+      gangOutfitDraftPhoto = '';
+      route();
+    };
+  }
+
+  const outfitFile = $('#gangOutfitFile');
+  if (outfitFile) {
+    outfitFile.onchange = async e => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      gangOutfitDraftPhoto = await readImg(f);
+      toast(t('toastSaved'));
+      e.target.value = '';
+    };
+  }
+
+  const editInfoForm = $('#editGangInfoForm');
+  if (editInfoForm && selectedMapPinId) {
+    editInfoForm.onsubmit = e => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target));
+      const pins = load('db_map');
+      const g = pins.find(p => p.id === selectedMapPinId);
+      if (!g) return;
+      g.boss = (f.boss || '').trim();
+      g.coBoss = (f.coBoss || '').trim();
+      g.category = (f.category || '').trim();
+      g.outfitText = (f.outfitText || '').trim();
+      g.notes = (f.notes || '').trim();
+      if (gangOutfitDraftPhoto) g.outfitImg = gangOutfitDraftPhoto;
+      save('db_map', pins);
+      editingGangInfo = false;
+      gangOutfitDraftPhoto = '';
+      toast(t('toastSaved'));
+      route();
+    };
+  }
 
   const customMapAv = $('#mapCustomAvatarFile');
   if (customMapAv) {
@@ -1993,8 +2204,12 @@ function bindMap() {
         category: (f.category || '').trim(),
         side: f.side === 'left' ? 'left' : 'right',
         avatar: gangCustomImg || '',
-        names: [],
-        items: []
+        boss: '',
+        coBoss: '',
+        outfitText: '',
+        outfitImg: '',
+        notes: '',
+        members: []
       };
       pins.push(pin);
       save('db_map', pins);
@@ -2002,14 +2217,6 @@ function bindMap() {
       selectedMapPinId = pin.id;
       toast(t('toastSaved'));
       route();
-    };
-  }
-
-  const closeModal = () => { selectedMapPinId = null; route(); };
-  if ($('#closeMapModalBtn')) $('#closeMapModalBtn').onclick = closeModal;
-  if ($('#mapModalOverlay')) {
-    $('#mapModalOverlay').onclick = e => {
-      if (e.target.id === 'mapModalOverlay') closeModal();
     };
   }
 
@@ -2026,6 +2233,7 @@ function bindMap() {
     const swapIdx = sameSideIndices[swapPos];
     [pins[curIdx], pins[swapIdx]] = [pins[swapIdx], pins[curIdx]];
     save('db_map', pins);
+    toast(t('toastSaved'));
     route();
   };
 
@@ -2044,59 +2252,125 @@ function bindMap() {
     };
   }
 
-  const addNameForm = $('#addPinNameForm');
-  if (addNameForm && selectedMapPinId) {
-    addNameForm.onsubmit = e => {
-      e.preventDefault();
-      const val = new FormData(e.target).get('val').trim();
-      if (!val) return;
-      const pins = load('db_map');
-      const pin = pins.find(p => p.id === selectedMapPinId);
-      if (!pin) return;
-      pin.names = pin.names || [];
-      pin.names.push(val);
-      save('db_map', pins);
+  // إضافة عضو للعصابة
+  const mbPhotoFile = $('#gangMemberPhotoFile');
+  if (mbPhotoFile) {
+    mbPhotoFile.onchange = async e => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      gangMemberDraftPhoto = await readAvatarImg(f);
+      e.target.value = '';
       route();
     };
   }
 
-  const addItemForm = $('#addPinItemForm');
-  if (addItemForm && selectedMapPinId) {
-    addItemForm.onsubmit = e => {
+  const addMbForm = $('#addGangMemberForm');
+  if (addMbForm && selectedMapPinId) {
+    addMbForm.onsubmit = e => {
       e.preventDefault();
-      const val = new FormData(e.target).get('val').trim();
-      if (!val) return;
+      const f = Object.fromEntries(new FormData(e.target));
       const pins = load('db_map');
-      const pin = pins.find(p => p.id === selectedMapPinId);
-      if (!pin) return;
-      pin.items = pin.items || [];
-      pin.items.push(val);
+      const g = pins.find(p => p.id === selectedMapPinId);
+      if (!g) return;
+      g.members = normalizeGangMembers(g);
+      const mb = {
+        id: uid(),
+        name: (f.name || '').trim(),
+        role: (f.role || '').trim(),
+        photo: gangMemberDraftPhoto || '',
+        cars: []
+      };
+      g.members.push(mb);
+      delete g.names;
       save('db_map', pins);
+      gangMemberDraftPhoto = '';
+      toast(t('toastSaved'));
       route();
     };
   }
 
-  document.querySelectorAll('[data-delpinname]').forEach(b => {
-    b.onclick = () => {
-      const pins = load('db_map');
-      const pin = pins.find(p => p.id === selectedMapPinId);
-      if (!pin) return;
-      pin.names.splice(Number(b.dataset.delpinname), 1);
-      save('db_map', pins);
+  // فتح نافذة عضو وسياراته
+  document.querySelectorAll('[data-openmember]').forEach(btn => {
+    btn.onclick = () => {
+      selectedGangMemberId = btn.dataset.openmember;
+      gangCarDraftPhoto = '';
       route();
     };
   });
 
-  document.querySelectorAll('[data-delpinitem]').forEach(b => {
+  const closeMbModal = () => { selectedGangMemberId = null; gangCarDraftPhoto = ''; route(); };
+  if ($('#closeMemberModalBtn')) $('#closeMemberModalBtn').onclick = closeMbModal;
+  if ($('#memberModalOverlay')) {
+    $('#memberModalOverlay').onclick = e => {
+      if (e.target.id === 'memberModalOverlay') closeMbModal();
+    };
+  }
+
+  const carPhotoFile = $('#gangCarPhotoFile');
+  if (carPhotoFile) {
+    carPhotoFile.onchange = async e => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      gangCarDraftPhoto = await readImg(f);
+      e.target.value = '';
+      route();
+    };
+  }
+
+  const addCarForm = $('#addMemberCarForm');
+  if (addCarForm && selectedMapPinId && selectedGangMemberId) {
+    addCarForm.onsubmit = e => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target));
+      const pins = load('db_map');
+      const g = pins.find(p => p.id === selectedMapPinId);
+      if (!g) return;
+      g.members = normalizeGangMembers(g);
+      const mb = g.members.find(x => x.id === selectedGangMemberId);
+      if (!mb) return;
+      mb.cars = mb.cars || [];
+      mb.cars.push({
+        name: (f.name || '').trim(),
+        plate: (f.plate || '').trim(),
+        photo: gangCarDraftPhoto || ''
+      });
+      save('db_map', pins);
+      gangCarDraftPhoto = '';
+      toast(t('toastSaved'));
+      route();
+    };
+  }
+
+  document.querySelectorAll('[data-delmembercar]').forEach(b => {
     b.onclick = () => {
       const pins = load('db_map');
-      const pin = pins.find(p => p.id === selectedMapPinId);
-      if (!pin) return;
-      pin.items.splice(Number(b.dataset.delpinitem), 1);
+      const g = pins.find(p => p.id === selectedMapPinId);
+      if (!g) return;
+      g.members = normalizeGangMembers(g);
+      const mb = g.members.find(x => x.id === selectedGangMemberId);
+      if (!mb || !mb.cars) return;
+      mb.cars.splice(Number(b.dataset.delmembercar), 1);
       save('db_map', pins);
+      toast(t('toastDeleted'));
       route();
     };
   });
+
+  const delMbBtn = $('#delGangMemberBtn');
+  if (delMbBtn && selectedMapPinId && selectedGangMemberId) {
+    delMbBtn.onclick = () => {
+      if (confirm(t('gangDelMemberConfirm'))) {
+        const pins = load('db_map');
+        const g = pins.find(p => p.id === selectedMapPinId);
+        if (!g) return;
+        g.members = normalizeGangMembers(g).filter(x => x.id !== selectedGangMemberId);
+        save('db_map', pins);
+        selectedGangMemberId = null;
+        toast(t('toastDeleted'));
+        route();
+      }
+    };
+  }
 
   const delPinBtn = $('#delMapPinBtn');
   if (delPinBtn && selectedMapPinId) {
@@ -2105,6 +2379,7 @@ function bindMap() {
         createBackupSnapshot(t('backupPreDelete'));
         save('db_map', load('db_map').filter(p => p.id !== selectedMapPinId));
         selectedMapPinId = null;
+        selectedGangMemberId = null;
         toast(t('toastDeleted'));
         route();
       }
