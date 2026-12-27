@@ -248,6 +248,93 @@ function readAvatarImg(file) {
   });
 }
 
+async function uploadTicketMedia(file) {
+  const isVideo = file.type.startsWith('video/');
+  const ext = (file.name.split('.').pop() || (isVideo ? 'mp4' : 'jpg')).toLowerCase().replace(/[^a-z0-9]/g, '');
+  const path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  try {
+    let uploadBlob = file;
+    let contentType = file.type || (isVideo ? 'video/mp4' : 'image/jpeg');
+    if (!isVideo && file.size > 1200000) {
+      const dataUrl = await readImg(file);
+      const resBlob = await fetch(dataUrl);
+      uploadBlob = await resBlob.blob();
+      contentType = 'image/jpeg';
+    }
+    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/ticket-media/${path}`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_KEY,
+        'Content-Type': contentType,
+        'x-upsert': 'true'
+      },
+      body: uploadBlob
+    });
+    if (res.ok) {
+      return {
+        type: isVideo ? 'video' : 'image',
+        url: `${SUPABASE_URL}/storage/v1/object/public/ticket-media/${path}`
+      };
+    }
+  } catch (e) {
+    console.warn('Media upload failed:', e);
+  }
+  if (!isVideo) {
+    return { type: 'image', url: await readImg(file) };
+  }
+  alert(t('ticketUploadErr'));
+  return null;
+}
+
+// ---------- عارض الصور مع التكبير والتصغير (Lightbox) ----------
+function openLightbox(src) {
+  if (!src) return;
+  const old = $('#imgLightbox');
+  if (old) old.remove();
+  let scale = 1;
+  const el = document.createElement('div');
+  el.id = 'imgLightbox';
+  el.className = 'lb-overlay';
+  el.innerHTML = `
+    <div class="lb-toolbar">
+      <button type="button" class="btn btn-primary btn-xs" id="lbZoomInBtn"><i class="fa-solid fa-magnifying-glass-plus"></i> ${t('lbZoomIn')}</button>
+      <span class="lb-zoom-val" id="lbZoomVal" dir="ltr">100%</span>
+      <button type="button" class="btn btn-outline btn-xs" id="lbZoomOutBtn"><i class="fa-solid fa-magnifying-glass-minus"></i> ${t('lbZoomOut')}</button>
+      <button type="button" class="btn btn-outline btn-xs" id="lbResetBtn">${t('lbReset')}</button>
+      <button type="button" class="btn btn-danger btn-xs" id="lbCloseBtn"><i class="fa-solid fa-xmark"></i> ${t('mapCloseModal')}</button>
+    </div>
+    <div class="lb-stage" id="lbStage">
+      <img src="${esc(src)}" alt="" class="lb-img" id="lbImg" />
+    </div>`;
+  document.body.appendChild(el);
+  const img = el.querySelector('#lbImg');
+  const val = el.querySelector('#lbZoomVal');
+  const applyZoom = () => {
+    scale = Math.max(0.5, Math.min(3.5, Math.round(scale * 100) / 100));
+    img.style.transform = `scale(${scale})`;
+    val.textContent = Math.round(scale * 100) + '%';
+  };
+  el.querySelector('#lbZoomInBtn').onclick = () => { scale += 0.3; applyZoom(); };
+  el.querySelector('#lbZoomOutBtn').onclick = () => { scale -= 0.3; applyZoom(); };
+  el.querySelector('#lbResetBtn').onclick = () => { scale = 1; applyZoom(); };
+  el.querySelector('#lbCloseBtn').onclick = () => el.remove();
+  el.querySelector('#lbStage').onclick = e => { if (e.target.id === 'lbStage') el.remove(); };
+  el.addEventListener('wheel', e => {
+    e.preventDefault();
+    scale += e.deltaY < 0 ? 0.18 : -0.18;
+    applyZoom();
+  }, { passive: false });
+}
+
+function bindZoomableImages() {
+  document.querySelectorAll('[data-zoomsrc]').forEach(el => {
+    el.onclick = e => {
+      e.stopPropagation();
+      openLightbox(el.dataset.zoomsrc);
+    };
+  });
+}
+
 // ---------- إعدادات الموقع (فتح/إغلاق الخريطة) ----------
 function getSetting(key, defVal) {
   const list = load('db_settings');
@@ -986,6 +1073,28 @@ function bindProfile(targetKey) {
 // ---------- قسم التذاكر ولوقات التذاكر (للمسجلين فقط) ----------
 let activeTicketsTab = 'list';
 let selectedTicketId = null;
+let tkNewMediaDraft = [];
+let tkReplyMediaDraft = [];
+
+function renderTicketMedia(list) {
+  if (!Array.isArray(list) || !list.length) return '';
+  return `<div class="tk-media-grid">${list.map(m =>
+    m.type === 'video'
+      ? `<video class="tk-media-video" src="${esc(m.url)}" controls playsinline preload="metadata"></video>`
+      : `<img class="tk-media-img" src="${esc(m.url)}" data-zoomsrc="${esc(m.url)}" alt="" title="${t('lbClickHint')}" />`
+  ).join('')}</div>`;
+}
+
+function renderMediaDraftPreviews(list, prefix) {
+  if (!list.length) return '';
+  return `<div class="previews">${list.map((m, i) => `
+    <div class="pv">
+      ${m.type === 'video'
+        ? `<video src="${esc(m.url)}" style="width:104px;height:82px;object-fit:cover;border-radius:10px;border:1px solid var(--border-subtle);background:#000;"></video>`
+        : `<img src="${esc(m.url)}" alt="" />`}
+      <span class="x" data-rmmedia="${prefix}:${i}">×</span>
+    </div>`).join('')}</div>`;
+}
 
 function ticketStatusBadge(st) {
   if (st === 'closed') return `<span class="tag tag-muted"><i class="fa-solid fa-lock"></i> ${t('ticketStatusClosed')}</span>`;
@@ -1054,6 +1163,13 @@ function ticketsPage() {
         <div class="form-group">
           <label>${t('ticketBody')}</label>
           <textarea name="body" required></textarea>
+        </div>
+        <div class="form-group">
+          <label><i class="fa-solid fa-photo-film" style="color:var(--accent-bright);"></i> ${t('ticketAttachMedia')}</label>
+          <div class="file-drop">
+            <input type="file" id="tkNewMediaInput" accept="image/*,video/*" multiple />
+            <div id="tkNewMediaPreview">${renderMediaDraftPreviews(tkNewMediaDraft, 'new')}</div>
+          </div>
         </div>
         <div class="form-actions">
           <button type="submit" class="btn btn-primary btn-full">
@@ -1129,14 +1245,22 @@ function ticketsPage() {
               <strong>${esc(msg.sender)}</strong>
               <span class="item-date">${esc(msg.time)}</span>
             </div>
-            <p class="tk-msg-body">${esc(msg.text)}</p>
+            ${msg.text ? `<p class="tk-msg-body">${esc(msg.text)}</p>` : ''}
+            ${renderTicketMedia(msg.media)}
           </div>`).join('')}
       </div>
 
       ${selected.status !== 'closed' ? `
         <form id="tkReplyForm" class="styled-form" style="margin-top:10px;">
           <div class="form-group">
-            <textarea name="reply" required placeholder="${t('ticketReplyPh')}" style="min-height:80px;"></textarea>
+            <textarea name="reply" placeholder="${t('ticketReplyPh')}" style="min-height:80px;"></textarea>
+          </div>
+          <div class="form-group">
+            <label><i class="fa-solid fa-photo-film" style="color:var(--accent-bright);"></i> ${t('ticketAttachMedia')}</label>
+            <div class="file-drop">
+              <input type="file" id="tkReplyMediaInput" accept="image/*,video/*" multiple />
+              <div id="tkReplyMediaPreview">${renderMediaDraftPreviews(tkReplyMediaDraft, 'reply')}</div>
+            </div>
           </div>
           <div class="form-actions">
             <button type="submit" class="btn btn-primary btn-sm"><i class="fa-solid fa-reply"></i> ${t('ticketSendReply')}</button>
@@ -1177,6 +1301,38 @@ function bindTickets() {
     };
   });
 
+  const bindMediaPicker = (inputId, previewId, draftArr, prefix) => {
+    const inp = $(inputId);
+    const pv = $(previewId);
+    const draw = () => {
+      if (!pv) return;
+      pv.innerHTML = renderMediaDraftPreviews(draftArr, prefix);
+      pv.querySelectorAll('[data-rmmedia]').forEach(x => {
+        x.onclick = () => {
+          const idx = Number(x.dataset.rmmedia.split(':')[1]);
+          draftArr.splice(idx, 1);
+          draw();
+        };
+      });
+    };
+    draw();
+    if (inp) {
+      inp.onchange = async e => {
+        const files = [...(e.target.files || [])];
+        if (!files.length) return;
+        toast(t('ticketUploading'));
+        for (const f of files) {
+          const uploaded = await uploadTicketMedia(f);
+          if (uploaded) draftArr.push(uploaded);
+        }
+        e.target.value = '';
+        draw();
+      };
+    }
+  };
+  bindMediaPicker('#tkNewMediaInput', '#tkNewMediaPreview', tkNewMediaDraft, 'new');
+  bindMediaPicker('#tkReplyMediaInput', '#tkReplyMediaPreview', tkReplyMediaDraft, 'reply');
+
   const tf = $('#ticketForm');
   if (tf) {
     tf.onsubmit = e => {
@@ -1196,9 +1352,10 @@ function bindTickets() {
         status: 'open',
         ownerVisible: true,
         createdAt: time,
-        messages: [{ sender: m.name, isAdmin: isAdmin(), time, text: f.body.trim() }],
+        messages: [{ sender: m.name, isAdmin: isAdmin(), time, text: f.body.trim(), media: [...tkNewMediaDraft] }],
         logs: [{ time, actor: m.name, action: t('logOpened'), note: f.recipient }]
       };
+      tkNewMediaDraft = [];
       list.push(tk);
       save('db_tickets', list);
       selectedTicketId = tk.id;
@@ -1210,6 +1367,7 @@ function bindTickets() {
   document.querySelectorAll('[data-opentk]').forEach(el => {
     el.onclick = () => {
       selectedTicketId = el.dataset.opentk;
+      tkReplyMediaDraft = [];
       route();
       setTimeout(() => $('#ticketDetailPanel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
     };
@@ -1219,14 +1377,15 @@ function bindTickets() {
   if (rf && selectedTicketId) {
     rf.onsubmit = e => {
       e.preventDefault();
-      const txt = new FormData(e.target).get('reply').trim();
-      if (!txt) return;
+      const txt = (new FormData(e.target).get('reply') || '').trim();
+      if (!txt && !tkReplyMediaDraft.length) return;
       const list = load('db_tickets');
       const tk = list.find(x => x.id === selectedTicketId);
       if (!tk) return;
       const time = nowStr();
-      tk.messages.push({ sender: m.name, isAdmin: isAdmin(), time, text: txt });
+      tk.messages.push({ sender: m.name, isAdmin: isAdmin(), time, text: txt, media: [...tkReplyMediaDraft] });
       tk.logs.push({ time, actor: m.name, action: t('logReply'), note: txt.slice(0, 70) });
+      tkReplyMediaDraft = [];
       save('db_tickets', list);
       toast(t('toastReplyAdded'));
       route();
@@ -1977,7 +2136,7 @@ function mapPage() {
       <div class="map-modal-overlay" id="memberModalOverlay">
         <div class="map-modal-box">
           <div class="map-modal-head">
-            <div class="gf-member-circle" style="width:74px;height:74px;font-size:1.8rem;">
+            <div class="gf-member-circle ${activeMember.photo ? 'zoomable-img' : ''}" style="width:78px;height:78px;font-size:1.8rem;" ${activeMember.photo ? `data-zoomsrc="${esc(activeMember.photo)}" title="${t('lbClickHint')}"` : ''}>
               ${activeMember.photo ? `<img src="${esc(activeMember.photo)}" alt="${esc(activeMember.name)}" />` : `<i class="fa-solid fa-user"></i>`}
             </div>
             <div style="flex:1;min-width:0;">
@@ -1988,6 +2147,10 @@ function mapPage() {
                   <button type="button" class="hier-discord-btn" style="margin-top:0;" data-copyfp="${esc(activeMember.fingerprint)}" dir="ltr">
                     <i class="fa-solid fa-fingerprint"></i>
                     <span>${esc(activeMember.fingerprint)}</span>
+                  </button>` : ''}
+                ${activeMember.photo ? `
+                  <button type="button" class="btn btn-outline btn-xs" data-zoomsrc="${esc(activeMember.photo)}">
+                    <i class="fa-solid fa-magnifying-glass-plus"></i> ${t('lbZoomIn')}
                   </button>` : ''}
                 ${adminMode ? `
                   <label class="btn btn-outline btn-xs" for="editMemberPhotoFile" style="cursor:pointer;">
@@ -2005,13 +2168,16 @@ function mapPage() {
               ? `<div class="tk-log-list">${activeMember.cars.map((car, cIdx) => `
                   <div class="gf-car-card">
                     <div class="gf-car-info">
-                      ${car.photo ? `<img src="${esc(car.photo)}" alt="${esc(car.name)}" class="gf-car-img" />` : `<i class="fa-solid fa-car" style="font-size:1.3rem;color:#f5b301;"></i>`}
+                      ${car.photo ? `<img src="${esc(car.photo)}" alt="${esc(car.name)}" class="gf-car-img zoomable-img" data-zoomsrc="${esc(car.photo)}" title="${t('lbClickHint')}" />` : `<i class="fa-solid fa-car" style="font-size:1.3rem;color:#f5b301;"></i>`}
                       <div>
                         <strong style="display:block;color:var(--fg-strong);">${esc(car.name)}</strong>
                         ${car.plate ? `<span style="font-size:.78rem;color:var(--text-muted);">${esc(car.plate)}</span>` : ''}
                       </div>
                     </div>
-                    ${adminMode ? `<button type="button" class="btn btn-danger btn-xs" data-delmembercar="${cIdx}"><i class="fa-solid fa-trash"></i></button>` : ''}
+                    <div class="header-actions">
+                      ${car.photo ? `<button type="button" class="btn btn-outline btn-xs" data-zoomsrc="${esc(car.photo)}" title="${t('lbZoomIn')}"><i class="fa-solid fa-magnifying-glass-plus"></i></button>` : ''}
+                      ${adminMode ? `<button type="button" class="btn btn-danger btn-xs" data-delmembercar="${cIdx}"><i class="fa-solid fa-trash"></i></button>` : ''}
+                    </div>
                   </div>`).join('')}</div>`
               : `<div style="font-size:.86rem;color:var(--text-muted);">${t('gangNoCars')}</div>`}
 
@@ -2365,7 +2531,7 @@ function bindMap() {
     mbPhotoFile.onchange = async e => {
       const f = e.target.files?.[0];
       if (!f) return;
-      gangMemberDraftPhoto = await readAvatarImg(f);
+      gangMemberDraftPhoto = await readImg(f);
       e.target.value = '';
       route();
     };
@@ -2409,7 +2575,7 @@ function bindMap() {
     editMbPhotoFile.onchange = async e => {
       const f = e.target.files?.[0];
       if (!f) return;
-      const img = await readAvatarImg(f);
+      const img = await readImg(f);
       const pins = load('db_map');
       const g = pins.find(p => p.id === selectedMapPinId);
       if (!g) return;
@@ -3165,6 +3331,7 @@ function route() {
   if (page === 'new' || page === 'newHome' || page === 'edit') bindReport();
   if (page === 'admin') bindAdmin();
   bindDeleteButtons();
+  bindZoomableImages();
   scrollTo(0, 0);
 }
 
