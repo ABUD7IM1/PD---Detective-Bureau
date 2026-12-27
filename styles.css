@@ -2541,3 +2541,268 @@ html[dir="ltr"] .hier-card-admin {
   cursor: pointer;
   font-size: 12px;
 }
+
+
+/* ==========================================================
+   Gangs Network Circuit Board (شبكة العصابات - نفس الصورة)
+   ========================================================== */
+.gang-board-shell {
+  position: relative;
+  border-radius: 22px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 180, 70, 0.3);
+  background:
+    radial-gradient(circle at 50% 52%, rgba(255, 138, 80, 0.14) 0%, rgba(10, 12, 16, 0.96) 58%),
+    linear-gradient(180deg, #0b0d12 0%, #07080b 100%);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  color: #f8fafc;
+}
+
+.gang-classified-bar {
+  background: linear-gradient(90deg, rgba(185, 28, 28, 0.85), rgba(127, 29, 29, 0.65), rgba(185, 28, 28, 0.85));
+  color: #fef2f2;
+  text-align: center;
+  padding: 5px 14px;
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  border-bottom: 1px solid rgba(248, 113, 113, 0.35);
+}
+
+.gang-board-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 18px 24px;
+  border-bottom: 1px solid rgba(255, 180, 70, 0.18);
+}
+
+.gang-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.gang-brand img {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #f5b301;
+  box-shadow: 0 0 18px rgba(245, 179, 1, 0.35);
+}
+
+.gang-brand-text h2 {
+  margin: 0;
+  font-size: 1.65rem;
+  font-weight: 900;
+  color: #ffffff;
+  line-height: 1.15;
+}
+
+.gang-brand-text span {
+  font-family: var(--font-display);
+  font-size: 0.74rem;
+  letter-spacing: 0.22em;
+  color: #f5b301;
+  font-weight: 700;
+}
+
+.gang-network-arena {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 210px minmax(0, 1fr);
+  align-items: center;
+  gap: 24px;
+  padding: 34px 24px 28px;
+  min-height: 520px;
+}
+
+.gang-circuit-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.gang-col {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.gang-node {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: rgba(15, 18, 26, 0.9);
+  border: 1px solid rgba(245, 179, 1, 0.35);
+  color: #ffffff;
+  cursor: pointer;
+  text-align: start;
+  transition: transform 0.16s, border-color 0.16s, box-shadow 0.16s, background 0.16s;
+}
+
+.gang-node:hover {
+  transform: translateY(-2px);
+  border-color: #f5b301;
+  background: rgba(245, 179, 1, 0.12);
+  box-shadow: 0 0 22px rgba(245, 179, 1, 0.24);
+}
+
+.gang-col-left .gang-node {
+  flex-direction: row-reverse;
+  text-align: end;
+}
+
+.gang-emblem {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: #0d111a;
+  border: 2px solid rgba(245, 179, 1, 0.65);
+  overflow: hidden;
+  color: #f5b301;
+  font-size: 1.25rem;
+  box-shadow: 0 0 12px rgba(245, 179, 1, 0.2);
+}
+
+.gang-emblem img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gang-node-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gang-node-name {
+  font-family: var(--font-display);
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gang-node-file {
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  color: rgba(245, 179, 1, 0.85);
+  letter-spacing: 0.14em;
+  font-weight: 700;
+}
+
+.gang-node-badge {
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(245, 179, 1, 0.16);
+  color: #fde68a;
+  border: 1px solid rgba(245, 179, 1, 0.35);
+}
+
+.gang-center-hub {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+
+.gang-chip-box {
+  position: relative;
+  width: 158px;
+  height: 158px;
+  border-radius: 22px;
+  padding: 12px;
+  background: linear-gradient(145deg, #161b26, #0b0e14);
+  border: 2px solid #f5b301;
+  box-shadow: 0 0 36px rgba(245, 179, 1, 0.3), inset 0 0 24px rgba(245, 179, 1, 0.12);
+  display: grid;
+  place-items: center;
+}
+
+.gang-chip-box::before,
+.gang-chip-box::after {
+  content: "";
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  height: 8px;
+  background: repeating-linear-gradient(90deg, #f5b301 0 6px, transparent 6px 14px);
+  opacity: 0.65;
+}
+
+.gang-chip-box::before { top: -10px; }
+.gang-chip-box::after { bottom: -10px; }
+
+.gang-chip-box img {
+  width: 122px;
+  height: 122px;
+  border-radius: 50%;
+  object-fit: cover;
+  filter: drop-shadow(0 0 14px rgba(245, 179, 1, 0.4));
+}
+
+.gang-pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gang-page-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(245, 179, 1, 0.4);
+  background: rgba(15, 18, 26, 0.9);
+  color: #cbd5e1;
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.gang-page-btn.active,
+.gang-page-btn:hover {
+  background: #f5b301;
+  color: #0b0d12;
+  border-color: #f5b301;
+  box-shadow: 0 0 14px rgba(245, 179, 1, 0.5);
+}
+
+@media (max-width: 900px) {
+  .gang-network-arena {
+    grid-template-columns: 1fr;
+    padding: 20px 14px;
+  }
+  .gang-circuit-svg { display: none; }
+  .gang-center-hub { order: -1; }
+  .gang-col-left .gang-node { flex-direction: row; text-align: start; }
+}

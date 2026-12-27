@@ -210,151 +210,20 @@ async function syncFromCloud() {
   }
 }
 
-// ---------- الصور العسكرية الجاهزة (عيال وبنات) + رفع صورة خاصة ----------
-function svgUri(svg) {
-  return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg.trim());
-}
-
+// ---------- الصور العسكرية الاحترافية (عيال وبنات) + رفع صورة خاصة ----------
 const POLICE_AVATARS = [
-  {
-    id: 'm1',
-    label: 'ضابط عسكري',
-    src: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-      <rect width="120" height="120" rx="60" fill="#1e293b"/>
-      <path d="M22 120c4-24 18-36 38-36s34 12 38 36z" fill="#1d3557"/>
-      <path d="M52 84l8 16 8-16z" fill="#e2e8f0"/>
-      <path d="M58 92h4l2 18h-8z" fill="#0f172a"/>
-      <circle cx="76" cy="100" r="5" fill="#fbbf24"/>
-      <rect x="48" y="68" width="24" height="18" rx="8" fill="#f1c29b"/>
-      <circle cx="60" cy="54" r="21" fill="#f5cba7"/>
-      <path d="M36 44c2-15 12-23 24-23s22 8 24 23z" fill="#0f172a"/>
-      <rect x="34" y="40" width="52" height="7" rx="3.5" fill="#1e3a8a"/>
-      <circle cx="60" cy="31" r="4.5" fill="#fbbf24"/>
-      <circle cx="52" cy="54" r="2.6" fill="#0f172a"/><circle cx="68" cy="54" r="2.6" fill="#0f172a"/>
-      <path d="M53 64q7 5 14 0" fill="none" stroke="#7c2d12" stroke-width="2.5" stroke-linecap="round"/>
-    </svg>`)
-  },
-  {
-    id: 'm2',
-    label: 'محقق ملتحي',
-    src: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-      <rect width="120" height="120" rx="60" fill="#172554"/>
-      <path d="M22 120c4-24 18-36 38-36s34 12 38 36z" fill="#1e293b"/>
-      <path d="M50 84l10 18 10-18z" fill="#cbd5e1"/>
-      <circle cx="78" cy="101" r="5" fill="#f59e0b"/>
-      <rect x="49" y="68" width="22" height="18" rx="8" fill="#e6b08a"/>
-      <circle cx="60" cy="54" r="21" fill="#edb993"/>
-      <path d="M39 51c0-14 9-22 21-22s21 8 21 22c-3-8-10-12-21-12s-18 4-21 12z" fill="#1e1b18"/>
-      <path d="M41 58c1 12 9 19 19 19s18-7 19-19c-4 5-10 7-19 7s-15-2-19-7z" fill="#1e1b18"/>
-      <circle cx="52" cy="53" r="2.6" fill="#0f172a"/><circle cx="68" cy="53" r="2.6" fill="#0f172a"/>
-      <path d="M54 63q6 4 12 0" fill="none" stroke="#f8fafc" stroke-width="2.3" stroke-linecap="round"/>
-    </svg>`)
-  },
-  {
-    id: 'm3',
-    label: 'قائد تكتيكي',
-    src: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-      <rect width="120" height="120" rx="60" fill="#0f172a"/>
-      <path d="M22 120c4-24 18-36 38-36s34 12 38 36z" fill="#0f172a"/>
-      <rect x="38" y="90" width="44" height="30" rx="6" fill="#1e293b"/>
-      <circle cx="76" cy="99" r="5" fill="#38bdf8"/>
-      <rect x="49" y="68" width="22" height="18" rx="8" fill="#f1c29b"/>
-      <circle cx="60" cy="54" r="21" fill="#f5cba7"/>
-      <path d="M38 45c2-14 11-22 22-22s20 8 22 22z" fill="#334155"/>
-      <rect x="35" y="42" width="50" height="6" rx="3" fill="#0f172a"/>
-      <path d="M38 52h-4v10h4M82 52h4v10h-4" stroke="#64748b" stroke-width="3" fill="none"/>
-      <rect x="45" y="49" width="13" height="8" rx="3" fill="#0f172a"/>
-      <rect x="62" y="49" width="13" height="8" rx="3" fill="#0f172a"/>
-      <line x1="58" y1="53" x2="62" y2="53" stroke="#0f172a" stroke-width="2"/>
-      <path d="M53 65q7 4 14 0" fill="none" stroke="#7c2d12" stroke-width="2.4" stroke-linecap="round"/>
-    </svg>`)
-  },
-  {
-    id: 'm4',
-    label: 'رئيس شرطة',
-    src: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-      <rect width="120" height="120" rx="60" fill="#272013"/>
-      <path d="M22 120c4-24 18-36 38-36s34 12 38 36z" fill="#111827"/>
-      <path d="M51 84l9 18 9-18z" fill="#ffffff"/>
-      <path d="M58 93h4l2 18h-8z" fill="#d97706"/>
-      <polygon points="77,94 79,99 84,99 80,102 81,107 77,104 73,107 74,102 70,99 75,99" fill="#fbbf24"/>
-      <rect x="49" y="68" width="22" height="18" rx="8" fill="#e6b08a"/>
-      <circle cx="60" cy="54" r="21" fill="#f1c29b"/>
-      <path d="M35 43c3-15 13-24 25-24s22 9 25 24z" fill="#111827"/>
-      <rect x="33" y="40" width="54" height="6" rx="3" fill="#fbbf24"/>
-      <polygon points="60,25 62,30 67,30 63,33 64,38 60,35 56,38 57,33 53,30 58,30" fill="#fbbf24"/>
-      <circle cx="52" cy="54" r="2.6" fill="#0f172a"/><circle cx="68" cy="54" r="2.6" fill="#0f172a"/>
-      <path d="M53 64q7 4 14 0" fill="none" stroke="#7c2d12" stroke-width="2.4" stroke-linecap="round"/>
-    </svg>`)
-  },
-  {
-    id: 'f1',
-    label: 'ضابطة محجبة',
-    src: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-      <rect width="120" height="120" rx="60" fill="#1e293b"/>
-      <path d="M22 120c4-24 18-36 38-36s34 12 38 36z" fill="#1d3557"/>
-      <circle cx="77" cy="100" r="5" fill="#fbbf24"/>
-      <path d="M34 62c0-20 11-34 26-34s26 14 26 34c0 14-5 24-12 29H46c-7-5-12-15-12-29z" fill="#0f172a"/>
-      <circle cx="60" cy="55" r="19" fill="#f5cba7"/>
-      <path d="M40 42c4-11 11-16 20-16s16 5 20 16z" fill="#1e3a8a"/>
-      <circle cx="60" cy="34" r="4" fill="#fbbf24"/>
-      <circle cx="53" cy="55" r="2.5" fill="#0f172a"/><circle cx="67" cy="55" r="2.5" fill="#0f172a"/>
-      <path d="M54 64q6 4 12 0" fill="none" stroke="#9a3412" stroke-width="2.3" stroke-linecap="round"/>
-    </svg>`)
-  },
-  {
-    id: 'f2',
-    label: 'ضابطة عسكرية',
-    src: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-      <rect width="120" height="120" rx="60" fill="#172554"/>
-      <path d="M22 120c4-24 18-36 38-36s34 12 38 36z" fill="#1e3a8a"/>
-      <path d="M52 84l8 15 8-15z" fill="#e2e8f0"/>
-      <circle cx="77" cy="100" r="5" fill="#fbbf24"/>
-      <path d="M36 55c0-18 10-28 24-28s24 10 24 28v22H36z" fill="#271c19"/>
-      <circle cx="60" cy="55" r="19" fill="#f5cba7"/>
-      <path d="M36 42c3-14 12-21 24-21s21 7 24 21z" fill="#0f172a"/>
-      <rect x="35" y="39" width="50" height="6" rx="3" fill="#2563eb"/>
-      <circle cx="60" cy="31" r="4" fill="#fbbf24"/>
-      <circle cx="53" cy="55" r="2.5" fill="#0f172a"/><circle cx="67" cy="55" r="2.5" fill="#0f172a"/>
-      <path d="M54 64q6 4 12 0" fill="none" stroke="#9a3412" stroke-width="2.3" stroke-linecap="round"/>
-    </svg>`)
-  },
-  {
-    id: 'f3',
-    label: 'محققة ميدانية',
-    src: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-      <rect width="120" height="120" rx="60" fill="#0f172a"/>
-      <path d="M22 120c4-24 18-36 38-36s34 12 38 36z" fill="#1e293b"/>
-      <circle cx="77" cy="100" r="5" fill="#38bdf8"/>
-      <circle cx="84" cy="46" r="11" fill="#3b261d"/>
-      <path d="M38 54c0-16 10-26 22-26s22 10 22 26v18H38z" fill="#3b261d"/>
-      <circle cx="60" cy="55" r="19" fill="#f5cba7"/>
-      <path d="M41 49c4-11 11-16 19-16s15 5 19 16c-5-5-12-7-19-7s-14 2-19 7z" fill="#3b261d"/>
-      <circle cx="53" cy="56" r="2.5" fill="#0f172a"/><circle cx="67" cy="56" r="2.5" fill="#0f172a"/>
-      <path d="M54 65q6 4 12 0" fill="none" stroke="#9a3412" stroke-width="2.3" stroke-linecap="round"/>
-    </svg>`)
-  },
-  {
-    id: 'f4',
-    label: 'قائدة عسكرية',
-    src: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-      <rect width="120" height="120" rx="60" fill="#272013"/>
-      <path d="M22 120c4-24 18-36 38-36s34 12 38 36z" fill="#111827"/>
-      <path d="M52 84l8 16 8-16z" fill="#ffffff"/>
-      <polygon points="77,94 79,99 84,99 80,102 81,107 77,104 73,107 74,102 70,99 75,99" fill="#fbbf24"/>
-      <path d="M35 60c0-19 11-31 25-31s25 12 25 31c0 12-4 21-10 26H45c-6-5-10-14-10-26z" fill="#1f2937"/>
-      <circle cx="60" cy="55" r="19" fill="#f1c29b"/>
-      <rect x="35" y="38" width="50" height="6" rx="3" fill="#fbbf24"/>
-      <circle cx="53" cy="55" r="2.5" fill="#0f172a"/><circle cx="67" cy="55" r="2.5" fill="#0f172a"/>
-      <path d="M54 64q6 4 12 0" fill="none" stroke="#9a3412" stroke-width="2.3" stroke-linecap="round"/>
-    </svg>`)
-  }
+  { id: 'm1', label: 'رئيس / ضابط', src: 'assets/avatars/police-m1.jpg' },
+  { id: 'm2', label: 'محقق عسكري', src: 'assets/avatars/police-m2.jpg' },
+  { id: 'f1', label: 'ضابطة محجبة', src: 'assets/avatars/police-f1.jpg' },
+  { id: 'f2', label: 'ضابطة عسكرية', src: 'assets/avatars/police-f2.jpg' }
 ];
 
 function getAvatarSrc(avatar) {
   if (!avatar) return POLICE_AVATARS[0].src;
   if (avatar.startsWith('data:') || avatar.startsWith('http') || avatar.startsWith('assets/')) return avatar;
-  const found = POLICE_AVATARS.find(a => a.id === avatar);
+  const legacyMap = { m3: 'm2', m4: 'm1', f3: 'f2', f4: 'f1' };
+  const key = legacyMap[avatar] || avatar;
+  const found = POLICE_AVATARS.find(a => a.id === key);
   return found ? found.src : POLICE_AVATARS[0].src;
 }
 
@@ -622,7 +491,7 @@ function renderChrome(activePage) {
       (m ? railLink('new', 'new', 'fa-file-circle-plus', t('navNewReport')) : '') +
       (m ? railLink('tickets', 'tickets', 'fa-ticket', t('navTickets')) : '') +
       railLink('hierarchy', 'hierarchy', 'fa-sitemap', t('navHierarchy')) +
-      (isMapOpen() || isAdmin() ? railLink('map', 'map', 'fa-map-location-dot', t('navMap')) : '') +
+      (isMapOpen() || isAdmin() ? railLink('map', 'map', 'fa-skull-crossbones', t('navMap')) : '') +
       (m && m.role === 'admin' ? railLink('admin', 'admin', 'fa-gear', t('navAdmin')) : '');
   }
 
@@ -1135,7 +1004,6 @@ function ticketsPage() {
   const m = me();
   if (!m) return login();
   const adminMode = isAdmin();
-  if (!adminMode && activeTicketsTab === 'logs') activeTicketsTab = 'list';
 
   const recipients = getTicketRecipients();
   const allTickets = load('db_tickets');
@@ -1145,23 +1013,6 @@ function ticketsPage() {
     : allTickets.filter(tk => tk.owner === m.u);
 
   const selected = selectedTicketId ? visibleTickets.find(x => x.id === selectedTicketId) : null;
-
-  // لوقات التذاكر للإدارة فقط
-  const allLogs = [];
-  if (adminMode) {
-    visibleTickets.forEach(tk => {
-      (tk.logs || []).forEach(lg => {
-        allLogs.push({
-          ticketId: tk.code,
-          ticketSubject: tk.subject,
-          recipient: tk.recipient,
-          status: tk.status,
-          ...lg
-        });
-      });
-    });
-    allLogs.reverse();
-  }
 
   return `
   <div class="page-header">
@@ -1175,151 +1026,110 @@ function ticketsPage() {
     </div>
   </div>
 
-  ${adminMode ? `
-  <div class="pf-tabs" role="tablist">
-    <button type="button" class="pf-tab ${activeTicketsTab === 'list' ? 'active' : ''}" data-tktab="list">
-      <i class="fa-solid fa-ticket" aria-hidden="true"></i>
-      <span>${t('ticketsTabActive')} (${visibleTickets.length})</span>
-    </button>
-    <button type="button" class="pf-tab ${activeTicketsTab === 'logs' ? 'active' : ''}" data-tktab="logs">
-      <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
-      <span>${t('ticketsTabLogs')} (${allLogs.length})</span>
-    </button>
-  </div>` : ''}
-
-  ${activeTicketsTab === 'list' ? `
-    <div class="workspace-grid">
-      <div class="panel-card">
-        <div class="panel-header">
-          <h3><i class="fa-solid fa-plus-circle" aria-hidden="true"></i> ${t('openTicketTitle')}</h3>
-        </div>
-        <form id="ticketForm" class="styled-form">
-          <div class="form-group">
-            <label>${t('ticketTo')}</label>
-            <select name="recipient" required>
-              ${recipients.map(r => `<option value="${esc(r.id)}">${esc(r.rank)} — ${esc(r.name)}</option>`).join('')}
-            </select>
-          </div>
-          <div class="form-row-2">
-            <div class="form-group">
-              <label>${t('ticketSubject')}</label>
-              <input type="text" name="subject" required placeholder="${t('ticketSubjectPh')}" />
-            </div>
-            <div class="form-group">
-              <label>${t('ticketPriority')}</label>
-              <select name="priority">
-                <option value="normal">${t('prioNormal')}</option>
-                <option value="high">${t('prioHigh')}</option>
-                <option value="urgent">${t('prioUrgent')}</option>
-              </select>
-            </div>
-          </div>
-          <div class="form-group">
-            <label>${t('ticketBody')}</label>
-            <textarea name="body" required></textarea>
-          </div>
-          <div class="form-actions">
-            <button type="submit" class="btn btn-primary btn-full">
-              <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
-              <span>${t('ticketSubmit')}</span>
-            </button>
-          </div>
-        </form>
-      </div>
-
-      <div class="panel-card">
-        <div class="panel-header">
-          <h3><i class="fa-solid fa-inbox" aria-hidden="true"></i> ${t('ticketsListTitle')}</h3>
-          <span class="panel-tag">${visibleTickets.length}</span>
-        </div>
-        ${visibleTickets.length
-          ? `<div class="tk-log-list">${visibleTickets.slice().reverse().map(tk => `
-              <div class="item-card" style="padding:14px;cursor:pointer;${selected && selected.id === tk.id ? 'border-color:var(--accent-bright);box-shadow:0 0 0 1px var(--accent-bright);' : ''}" data-opentk="${tk.id}">
-                <div class="item-card-top">
-                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                    <span class="tag tag-muted" dir="ltr">${esc(tk.code)}</span>
-                    ${ticketStatusBadge(tk.status)}
-                    ${ticketPrioBadge(tk.priority)}
-                  </div>
-                  <span class="item-date">${esc(tk.createdAt)}</span>
-                </div>
-                <h3 style="font-size:1.02rem;">${esc(tk.subject)}</h3>
-                <div class="tk-log-meta">
-                  <strong>${t('ticketRecipientLabel')}:</strong> <span dir="ltr">${esc(tk.recipient)}</span> •
-                  <strong>${t('ticketCreatedBy')}:</strong> ${esc(tk.ownerName)}
-                </div>
-              </div>`).join('')}</div>`
-          : `<div class="empty-state"><i class="fa-solid fa-ticket" aria-hidden="true"></i><span>${t('noTickets')}</span></div>`}
-      </div>
-    </div>
-
-    ${selected ? `
-      <div class="panel-card" style="margin-top:20px;" id="ticketDetailPanel">
-        <div class="panel-header">
-          <div>
-            <h3><i class="fa-solid fa-comments" aria-hidden="true"></i> <span dir="ltr">${esc(selected.code)}</span> — ${esc(selected.subject)}</h3>
-            <div class="tk-log-meta" style="margin-top:4px;">
-              ${t('ticketRecipientLabel')}: <strong dir="ltr">${esc(selected.recipient)}</strong> • ${t('ticketCreatedBy')}: <strong>${esc(selected.ownerName)}</strong>
-            </div>
-          </div>
-          <div class="header-actions">
-            ${ticketStatusBadge(selected.status)}
-            ${selected.status !== 'closed'
-              ? `<button type="button" class="btn btn-outline btn-xs" id="tkReviewBtn">${t('ticketStatusReview')}</button>
-                 <button type="button" class="btn btn-danger btn-xs" id="tkCloseBtn"><i class="fa-solid fa-lock"></i> ${t('ticketClose')}</button>`
-              : `<button type="button" class="btn btn-primary btn-xs" id="tkReopenBtn"><i class="fa-solid fa-lock-open"></i> ${t('ticketReopen')}</button>`}
-          </div>
-        </div>
-
-        <div class="tk-thread">
-          ${(selected.messages || []).map(msg => `
-            <div class="tk-msg ${msg.isAdmin ? 'is-staff' : ''}">
-              <div class="tk-msg-head">
-                <strong>${esc(msg.sender)}</strong>
-                <span class="item-date">${esc(msg.time)}</span>
-              </div>
-              <p class="tk-msg-body">${esc(msg.text)}</p>
-            </div>`).join('')}
-        </div>
-
-        ${selected.status !== 'closed' ? `
-          <form id="tkReplyForm" class="styled-form" style="margin-top:10px;">
-            <div class="form-group">
-              <textarea name="reply" required placeholder="${t('ticketReplyPh')}" style="min-height:80px;"></textarea>
-            </div>
-            <div class="form-actions">
-              <button type="submit" class="btn btn-primary btn-sm"><i class="fa-solid fa-reply"></i> ${t('ticketSendReply')}</button>
-            </div>
-          </form>` : ''}
-
-        ${adminMode ? `
-        <div style="margin-top:22px;padding-top:14px;border-top:1px dashed var(--border-subtle);">
-          <h4 style="margin:0 0 10px;color:var(--accent-bright);font-size:.95rem;">
-            <i class="fa-solid fa-clock-rotate-left"></i> ${t('ticketViewLogs')}
-          </h4>
-          <div class="tk-log-list">
-            ${(selected.logs || []).slice().reverse().map(lg => `
-              <div class="tk-log-row">
-                <div class="tk-log-main">
-                  <strong>${esc(lg.action)}</strong>
-                  <span class="tk-log-meta">${esc(lg.actor)} ${lg.note ? '— ' + esc(lg.note) : ''}</span>
-                </div>
-                <span class="item-date">${esc(lg.time)}</span>
-              </div>`).join('')}
-          </div>
-        </div>` : ''}
-      </div>` : ''}
-  ` : `
+  <div class="workspace-grid">
     <div class="panel-card">
       <div class="panel-header">
-        <h3><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> ${t('ticketLogsArchive')}</h3>
-        <input type="search" id="tkLogsSearch" class="compact-input search-bar" placeholder="${t('ticketLogsSearchPh')}" />
+        <h3><i class="fa-solid fa-plus-circle" aria-hidden="true"></i> ${t('openTicketTitle')}</h3>
       </div>
-      <div id="tkLogsContainer">
-        ${renderTicketLogsRows(allLogs)}
-      </div>
+      <form id="ticketForm" class="styled-form">
+        <div class="form-group">
+          <label>${t('ticketTo')}</label>
+          <select name="recipient" required>
+            ${recipients.map(r => `<option value="${esc(r.id)}">${esc(r.rank)} — ${esc(r.name)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label>${t('ticketSubject')}</label>
+            <input type="text" name="subject" required placeholder="${t('ticketSubjectPh')}" />
+          </div>
+          <div class="form-group">
+            <label>${t('ticketPriority')}</label>
+            <select name="priority">
+              <option value="normal">${t('prioNormal')}</option>
+              <option value="high">${t('prioHigh')}</option>
+              <option value="urgent">${t('prioUrgent')}</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>${t('ticketBody')}</label>
+          <textarea name="body" required></textarea>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary btn-full">
+            <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
+            <span>${t('ticketSubmit')}</span>
+          </button>
+        </div>
+      </form>
     </div>
-  `}`;
+
+    <div class="panel-card">
+      <div class="panel-header">
+        <h3><i class="fa-solid fa-inbox" aria-hidden="true"></i> ${t('ticketsListTitle')}</h3>
+        <span class="panel-tag">${visibleTickets.length}</span>
+      </div>
+      ${visibleTickets.length
+        ? `<div class="tk-log-list">${visibleTickets.slice().reverse().map(tk => `
+            <div class="item-card" style="padding:14px;cursor:pointer;${selected && selected.id === tk.id ? 'border-color:var(--accent-bright);box-shadow:0 0 0 1px var(--accent-bright);' : ''}" data-opentk="${tk.id}">
+              <div class="item-card-top">
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                  <span class="tag tag-muted" dir="ltr">${esc(tk.code)}</span>
+                  ${ticketStatusBadge(tk.status)}
+                  ${ticketPrioBadge(tk.priority)}
+                </div>
+                <span class="item-date">${esc(tk.createdAt)}</span>
+              </div>
+              <h3 style="font-size:1.02rem;">${esc(tk.subject)}</h3>
+              <div class="tk-log-meta">
+                <strong>${t('ticketRecipientLabel')}:</strong> <span dir="ltr">${esc(tk.recipient)}</span> •
+                <strong>${t('ticketCreatedBy')}:</strong> ${esc(tk.ownerName)}
+              </div>
+            </div>`).join('')}</div>`
+        : `<div class="empty-state"><i class="fa-solid fa-ticket" aria-hidden="true"></i><span>${t('noTickets')}</span></div>`}
+    </div>
+  </div>
+
+  ${selected ? `
+    <div class="panel-card" style="margin-top:20px;" id="ticketDetailPanel">
+      <div class="panel-header">
+        <div>
+          <h3><i class="fa-solid fa-comments" aria-hidden="true"></i> <span dir="ltr">${esc(selected.code)}</span> — ${esc(selected.subject)}</h3>
+          <div class="tk-log-meta" style="margin-top:4px;">
+            ${t('ticketRecipientLabel')}: <strong dir="ltr">${esc(selected.recipient)}</strong> • ${t('ticketCreatedBy')}: <strong>${esc(selected.ownerName)}</strong>
+          </div>
+        </div>
+        <div class="header-actions">
+          ${ticketStatusBadge(selected.status)}
+          ${selected.status !== 'closed'
+            ? `<button type="button" class="btn btn-outline btn-xs" id="tkReviewBtn">${t('ticketStatusReview')}</button>
+               <button type="button" class="btn btn-danger btn-xs" id="tkCloseBtn"><i class="fa-solid fa-lock"></i> ${t('ticketClose')}</button>`
+            : `<button type="button" class="btn btn-primary btn-xs" id="tkReopenBtn"><i class="fa-solid fa-lock-open"></i> ${t('ticketReopen')}</button>`}
+        </div>
+      </div>
+
+      <div class="tk-thread">
+        ${(selected.messages || []).map(msg => `
+          <div class="tk-msg ${msg.isAdmin ? 'is-staff' : ''}">
+            <div class="tk-msg-head">
+              <strong>${esc(msg.sender)}</strong>
+              <span class="item-date">${esc(msg.time)}</span>
+            </div>
+            <p class="tk-msg-body">${esc(msg.text)}</p>
+          </div>`).join('')}
+      </div>
+
+      ${selected.status !== 'closed' ? `
+        <form id="tkReplyForm" class="styled-form" style="margin-top:10px;">
+          <div class="form-group">
+            <textarea name="reply" required placeholder="${t('ticketReplyPh')}" style="min-height:80px;"></textarea>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary btn-sm"><i class="fa-solid fa-reply"></i> ${t('ticketSendReply')}</button>
+          </div>
+        </form>` : ''}
+    </div>` : ''}`;
 }
 
 function renderTicketLogsRows(logs) {
@@ -1884,10 +1694,40 @@ function bindHierarchy() {
   }
 }
 
-// ---------- قسم الخريطة التفاعلية (قابل للفتح والإغلاق من الإدارة) ----------
+// ---------- قسم العصابات (شبكة العصابات - بدون صور عسكرية + تحكم كامل بالمكان) ----------
 let selectedMapPinId = null;
-let selectedMapAvatar = 'm1';
-let draftPinCoords = { x: 50, y: 50 };
+let gangCustomImg = '';
+let gangPageNum = 0;
+
+function drawGangCircuits() {
+  const arena = $('#gangNetworkArena');
+  const svg = $('#gangCircuitSvg');
+  const hub = $('#gangCenterChip');
+  if (!arena || !svg || !hub) return;
+  const aRect = arena.getBoundingClientRect();
+  if (!aRect.width || !aRect.height) return;
+  svg.setAttribute('viewBox', `0 0 ${aRect.width} ${aRect.height}`);
+  const hRect = hub.getBoundingClientRect();
+  const hx = hRect.left - aRect.left + hRect.width / 2;
+  const hy = hRect.top - aRect.top + hRect.height / 2;
+  const nodes = arena.querySelectorAll('.gang-node');
+  let paths = `<defs><filter id="gangGlow"><feGaussianBlur stdDeviation="2.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`;
+  nodes.forEach(node => {
+    const r = node.getBoundingClientRect();
+    const isLeftSide = (r.left + r.width / 2) < (aRect.left + aRect.width / 2);
+    const sx = isLeftSide ? (r.right - aRect.left) : (r.left - aRect.left);
+    const sy = r.top - aRect.top + r.height / 2;
+    const ex = isLeftSide ? (hRect.left - aRect.left) : (hRect.right - aRect.left);
+    const offsetY = Math.max(-55, Math.min(55, (sy - hy) * 0.32));
+    const ey = hy + offsetY;
+    const midX = isLeftSide ? (sx + (ex - sx) * 0.35) : (sx - (sx - ex) * 0.35);
+    const midX2 = isLeftSide ? (ex - (ex - sx) * 0.25) : (ex + (sx - ex) * 0.25);
+    paths += `<path d="M ${sx} ${sy} L ${midX} ${sy} L ${midX2} ${ey} L ${ex} ${ey}" fill="none" stroke="rgba(245,179,1,0.72)" stroke-width="2" filter="url(#gangGlow)" />`;
+    paths += `<circle cx="${sx}" cy="${sy}" r="3.5" fill="#fde68a" />`;
+    paths += `<circle cx="${ex}" cy="${ey}" r="3" fill="#f5b301" />`;
+  });
+  svg.innerHTML = paths;
+}
 
 function mapPage() {
   const open = isMapOpen();
@@ -1901,8 +1741,35 @@ function mapPage() {
     </div>`;
   }
 
-  const pins = load('db_map');
-  const activePin = selectedMapPinId ? pins.find(p => p.id === selectedMapPinId) : null;
+  const allGangs = load('db_map').map((g, idx) => ({
+    ...g,
+    side: g.side || (idx % 2 === 0 ? 'right' : 'left')
+  }));
+
+  const rightAll = allGangs.filter(g => g.side === 'right');
+  const leftAll = allGangs.filter(g => g.side === 'left');
+  const totalPages = Math.max(1, Math.ceil(Math.max(rightAll.length, leftAll.length) / 6));
+  if (gangPageNum >= totalPages) gangPageNum = totalPages - 1;
+
+  const rightSlice = rightAll.slice(gangPageNum * 6, gangPageNum * 6 + 6);
+  const leftSlice = leftAll.slice(gangPageNum * 6, gangPageNum * 6 + 6);
+  const activePin = selectedMapPinId ? allGangs.find(p => p.id === selectedMapPinId) : null;
+
+  const gangCard = (g, fileNum) => {
+    const hasImg = g.avatar && (g.avatar.startsWith('data:') || g.avatar.startsWith('http'));
+    const count = (g.names?.length || 0) + (g.items?.length || 0);
+    return `
+    <button type="button" class="gang-node" data-openpin="${g.id}">
+      <div class="gang-emblem">
+        ${hasImg ? `<img src="${esc(g.avatar)}" alt="${esc(g.name)}" />` : `<i class="fa-solid fa-skull" aria-hidden="true"></i>`}
+      </div>
+      <div class="gang-node-info">
+        <span class="gang-node-name">${esc(g.name)}</span>
+        <span class="gang-node-file" dir="ltr">FILE ${String(fileNum).padStart(2, '0')}${g.category ? ' • ' + esc(g.category) : ''}</span>
+      </div>
+      <span class="gang-node-badge">${count}</span>
+    </button>`;
+  };
 
   return `
   <div class="page-header">
@@ -1927,31 +1794,50 @@ function mapPage() {
       </div>` : ''}
   </div>
 
-  <div class="panel-card" style="padding:14px;margin-bottom:20px;">
-    <div class="map-canvas" id="investigationMapCanvas">
-      <div class="map-radar-ring" style="width:200px;height:200px;"></div>
-      <div class="map-radar-ring" style="width:380px;height:380px;"></div>
-      <div class="map-radar-ring" style="width:560px;height:560px;"></div>
-      <span class="map-coords" dir="ltr">LSPD • TACTICAL BOARD (${pins.length})</span>
-      ${pins.length
-        ? pins.map(pin => `
-            <button type="button" class="map-pin" data-openpin="${pin.id}" style="left:${pin.x ?? 50}%;top:${pin.y ?? 50}%;">
-              <div class="map-pin-img-wrap">
-                <img src="${esc(getAvatarSrc(pin.avatar))}" alt="${esc(pin.name)}" />
-                <span class="map-pin-count">${(pin.names?.length || 0) + (pin.items?.length || 0)}</span>
-              </div>
-              <span class="map-pin-label">${esc(pin.name)}</span>
-              ${pin.category ? `<span class="map-pin-cat">${esc(pin.category)}</span>` : ''}
-            </button>`).join('')
-        : `<div style="position:absolute;inset:0;display:grid;place-items:center;color:var(--text-muted);padding:20px;text-align:center;">${t('mapEmpty')}</div>`}
+  <div class="gang-board-shell" style="margin-bottom:20px;">
+    <div class="gang-classified-bar" dir="ltr">TOP SECRET // LSPD DETECTIVE BUREAU // EYES ONLY — سري للغاية</div>
+    <div class="gang-board-header">
+      <div class="gang-brand">
+        <img src="${LOGO}" alt="Detective Bureau" />
+        <div class="gang-brand-text">
+          <h2>${t('mapTitle')}</h2>
+          <span dir="ltr">GANG NETWORK • ${allGangs.length} FILES</span>
+        </div>
+      </div>
+      <span class="tag" dir="ltr">PAGE ${String(gangPageNum + 1).padStart(2, '0')} / ${String(totalPages).padStart(2, '0')}</span>
     </div>
-    ${adminMode ? `<div style="margin-top:8px;font-size:.8rem;color:var(--text-muted);"><i class="fa-solid fa-crosshairs" style="color:var(--accent-bright);"></i> ${t('mapPinHint')} (<span id="mapCoordPreview" dir="ltr">X: ${draftPinCoords.x}% , Y: ${draftPinCoords.y}%</span>)</div>` : ''}
+
+    <div class="gang-network-arena" id="gangNetworkArena">
+      <svg class="gang-circuit-svg" id="gangCircuitSvg" aria-hidden="true"></svg>
+
+      <div class="gang-col gang-col-right">
+        ${rightSlice.map((g, i) => gangCard(g, gangPageNum * 12 + i + 1)).join('')}
+      </div>
+
+      <div class="gang-center-hub">
+        <div class="gang-chip-box" id="gangCenterChip">
+          <img src="${LOGO}" alt="Detective Bureau Hub" />
+        </div>
+        ${totalPages > 1 ? `
+          <div class="gang-pager">
+            ${Array.from({ length: totalPages }, (_, idx) => `
+              <button type="button" class="gang-page-btn ${idx === gangPageNum ? 'active' : ''}" data-gangpage="${idx}">
+                ${String(idx + 1).padStart(2, '0')}
+              </button>`).join('')}
+          </div>` : ''}
+      </div>
+
+      <div class="gang-col gang-col-left">
+        ${leftSlice.map((g, i) => gangCard(g, gangPageNum * 12 + rightSlice.length + i + 1)).join('')}
+      </div>
+    </div>
+    ${!allGangs.length ? `<div style="text-align:center;padding:0 20px 26px;color:var(--text-muted);">${t('mapEmpty')}</div>` : ''}
   </div>
 
   ${adminMode ? `
   <div class="panel-card">
     <div class="panel-header">
-      <h3><i class="fa-solid fa-location-dot" aria-hidden="true"></i> ${t('mapAddPinTitle')}</h3>
+      <h3><i class="fa-solid fa-skull-crossbones" aria-hidden="true"></i> ${t('mapAddPinTitle')}</h3>
     </div>
     <form id="mapPinForm" class="styled-form">
       <div class="form-row-2">
@@ -1960,25 +1846,27 @@ function mapPage() {
           <input type="text" name="name" required placeholder="${t('mapPinNamePh')}" />
         </div>
         <div class="form-group">
+          <label>${t('gangSideLabel')}</label>
+          <select name="side">
+            <option value="right">${t('gangSideRight')}</option>
+            <option value="left">${t('gangSideLeft')}</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row-2">
+        <div class="form-group">
           <label>${t('mapPinCat')}</label>
           <input type="text" name="category" placeholder="${t('mapPinCatPh')}" />
         </div>
-      </div>
-      <div class="form-group">
-        <label>${t('hierAvatarLabel')}</label>
-        <div class="avatar-picker-grid" id="mapAvatarGrid">
-          ${POLICE_AVATARS.map(av => `
-            <button type="button" class="avatar-opt ${selectedMapAvatar === av.id ? 'selected' : ''}" data-pickmapav="${av.id}">
-              <img src="${av.src}" alt="${esc(av.label)}" />
-              <span>${esc(av.label)}</span>
-            </button>`).join('')}
-        </div>
-        <div style="margin-top:8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-          <label class="btn btn-outline btn-xs" for="mapCustomAvatarFile" style="cursor:pointer;">
-            <i class="fa-solid fa-upload"></i> ${t('hierUploadAvatar')}
-            <input type="file" id="mapCustomAvatarFile" accept="image/*" hidden />
-          </label>
-          <img id="mapAvatarPreview" src="${esc(getAvatarSrc(selectedMapAvatar))}" alt="" style="width:42px;height:42px;border-radius:50%;object-fit:cover;border:2px solid var(--accent);" />
+        <div class="form-group">
+          <label>${t('gangUploadLogo')}</label>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <label class="btn btn-outline btn-xs" for="mapCustomAvatarFile" style="cursor:pointer;">
+              <i class="fa-solid fa-upload"></i> ${t('hierUploadAvatar')}
+              <input type="file" id="mapCustomAvatarFile" accept="image/*" hidden />
+            </label>
+            ${gangCustomImg ? `<img id="mapAvatarPreview" src="${gangCustomImg}" alt="" style="width:40px;height:40px;border-radius:50%;object-fit:cover;border:2px solid #f5b301;" />` : `<span id="mapAvatarPreview" style="font-size:.8rem;color:var(--text-muted);"><i class="fa-solid fa-skull"></i></span>`}
+          </div>
         </div>
       </div>
       <div class="form-actions">
@@ -1993,13 +1881,24 @@ function mapPage() {
   <div class="map-modal-overlay" id="mapModalOverlay">
     <div class="map-modal-box">
       <div class="map-modal-head">
-        <img src="${esc(getAvatarSrc(activePin.avatar))}" alt="${esc(activePin.name)}" />
+        <div class="gang-emblem" style="width:72px;height:72px;font-size:1.8rem;">
+          ${activePin.avatar && (activePin.avatar.startsWith('data:') || activePin.avatar.startsWith('http'))
+            ? `<img src="${esc(activePin.avatar)}" alt="${esc(activePin.name)}" />`
+            : `<i class="fa-solid fa-skull" aria-hidden="true"></i>`}
+        </div>
         <div style="flex:1;min-width:0;">
           <h3 style="margin:0;font-size:1.35rem;color:var(--fg-strong);">${esc(activePin.name)}</h3>
           ${activePin.category ? `<span class="tag" style="margin-top:6px;">${esc(activePin.category)}</span>` : ''}
         </div>
         <button type="button" id="closeMapModalBtn" class="btn btn-outline btn-xs">${t('mapCloseModal')}</button>
       </div>
+
+      ${adminMode ? `
+      <div class="header-actions" style="padding-bottom:10px;border-bottom:1px dashed var(--border-subtle);">
+        <button type="button" id="gangMoveUpBtn" class="btn btn-outline btn-xs"><i class="fa-solid fa-arrow-up"></i> ${t('gangMoveUp')}</button>
+        <button type="button" id="gangMoveDownBtn" class="btn btn-outline btn-xs"><i class="fa-solid fa-arrow-down"></i> ${t('gangMoveDown')}</button>
+        <button type="button" id="gangSwitchSideBtn" class="btn btn-outline btn-xs"><i class="fa-solid fa-right-left"></i> ${t('gangSwitchSide')}</button>
+      </div>` : ''}
 
       <div>
         <h4 style="margin:0 0 10px;color:var(--accent-bright);"><i class="fa-solid fa-users"></i> ${t('mapRelatedNames')}</h4>
@@ -2044,6 +1943,10 @@ function mapPage() {
 }
 
 function bindMap() {
+  requestAnimationFrame(drawGangCircuits);
+  setTimeout(drawGangCircuits, 120);
+  window.onresize = drawGangCircuits;
+
   const toggleBtn = $('#toggleMapOpenBtn');
   if (toggleBtn) {
     toggleBtn.onclick = () => {
@@ -2053,19 +1956,12 @@ function bindMap() {
     };
   }
 
-  const canvas = $('#investigationMapCanvas');
-  if (canvas && isAdmin()) {
-    canvas.onclick = e => {
-      if (e.target.closest('[data-openpin]')) return;
-      const rect = canvas.getBoundingClientRect();
-      draftPinCoords = {
-        x: Math.max(8, Math.min(92, Math.round(((e.clientX - rect.left) / rect.width) * 100))),
-        y: Math.max(12, Math.min(88, Math.round(((e.clientY - rect.top) / rect.height) * 100)))
-      };
-      const lbl = $('#mapCoordPreview');
-      if (lbl) lbl.textContent = `X: ${draftPinCoords.x}% , Y: ${draftPinCoords.y}%`;
+  document.querySelectorAll('[data-gangpage]').forEach(btn => {
+    btn.onclick = () => {
+      gangPageNum = Number(btn.dataset.gangpage);
+      route();
     };
-  }
+  });
 
   document.querySelectorAll('[data-openpin]').forEach(btn => {
     btn.onclick = () => {
@@ -2074,25 +1970,14 @@ function bindMap() {
     };
   });
 
-  document.querySelectorAll('[data-pickmapav]').forEach(btn => {
-    btn.onclick = () => {
-      selectedMapAvatar = btn.dataset.pickmapav;
-      document.querySelectorAll('#mapAvatarGrid .avatar-opt').forEach(b => b.classList.toggle('selected', b.dataset.pickmapav === selectedMapAvatar));
-      const pv = $('#mapAvatarPreview');
-      if (pv) pv.src = getAvatarSrc(selectedMapAvatar);
-    };
-  });
-
   const customMapAv = $('#mapCustomAvatarFile');
   if (customMapAv) {
     customMapAv.onchange = async e => {
       const f = e.target.files?.[0];
       if (!f) return;
-      selectedMapAvatar = await readAvatarImg(f);
-      document.querySelectorAll('#mapAvatarGrid .avatar-opt').forEach(b => b.classList.remove('selected'));
-      const pv = $('#mapAvatarPreview');
-      if (pv) pv.src = selectedMapAvatar;
+      gangCustomImg = await readAvatarImg(f);
       e.target.value = '';
+      route();
     };
   }
 
@@ -2102,21 +1987,19 @@ function bindMap() {
       e.preventDefault();
       const f = Object.fromEntries(new FormData(e.target));
       const pins = load('db_map');
-      const offset = (pins.length % 5) * 14;
       const pin = {
         id: uid(),
         name: (f.name || '').trim(),
         category: (f.category || '').trim(),
-        avatar: selectedMapAvatar || 'm1',
-        x: draftPinCoords.x || (20 + offset),
-        y: draftPinCoords.y || (30 + (pins.length % 3) * 20),
+        side: f.side === 'left' ? 'left' : 'right',
+        avatar: gangCustomImg || '',
         names: [],
         items: []
       };
       pins.push(pin);
       save('db_map', pins);
+      gangCustomImg = '';
       selectedMapPinId = pin.id;
-      draftPinCoords = { x: Math.min(85, 22 + ((pins.length * 17) % 60)), y: Math.min(82, 24 + ((pins.length * 23) % 52)) };
       toast(t('toastSaved'));
       route();
     };
@@ -2127,6 +2010,37 @@ function bindMap() {
   if ($('#mapModalOverlay')) {
     $('#mapModalOverlay').onclick = e => {
       if (e.target.id === 'mapModalOverlay') closeModal();
+    };
+  }
+
+  const moveGang = dir => {
+    const pins = load('db_map');
+    const curIdx = pins.findIndex(p => p.id === selectedMapPinId);
+    if (curIdx < 0) return;
+    const curSide = pins[curIdx].side || (curIdx % 2 === 0 ? 'right' : 'left');
+    pins[curIdx].side = curSide;
+    const sameSideIndices = pins.map((p, i) => ({ i, s: p.side || (i % 2 === 0 ? 'right' : 'left') })).filter(x => x.s === curSide).map(x => x.i);
+    const pos = sameSideIndices.indexOf(curIdx);
+    const swapPos = pos + dir;
+    if (swapPos < 0 || swapPos >= sameSideIndices.length) return;
+    const swapIdx = sameSideIndices[swapPos];
+    [pins[curIdx], pins[swapIdx]] = [pins[swapIdx], pins[curIdx]];
+    save('db_map', pins);
+    route();
+  };
+
+  if ($('#gangMoveUpBtn')) $('#gangMoveUpBtn').onclick = () => moveGang(-1);
+  if ($('#gangMoveDownBtn')) $('#gangMoveDownBtn').onclick = () => moveGang(1);
+  if ($('#gangSwitchSideBtn')) {
+    $('#gangSwitchSideBtn').onclick = () => {
+      const pins = load('db_map');
+      const curIdx = pins.findIndex(p => p.id === selectedMapPinId);
+      if (curIdx < 0) return;
+      const curSide = pins[curIdx].side || (curIdx % 2 === 0 ? 'right' : 'left');
+      pins[curIdx].side = curSide === 'right' ? 'left' : 'right';
+      save('db_map', pins);
+      toast(t('toastSaved'));
+      route();
     };
   }
 
