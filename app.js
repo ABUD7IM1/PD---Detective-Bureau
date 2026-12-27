@@ -1,6 +1,6 @@
 const $ = s => document.querySelector(s);
 const load = k => JSON.parse(localStorage.getItem(k) || '[]');
-const BACKUP_KEYS = ['users', 'reports', 'db_cases', 'db_tickets', 'db_hierarchy'];
+const BACKUP_KEYS = ['users', 'reports', 'db_cases', 'db_tickets', 'db_hierarchy', 'db_ranks', 'db_map', 'db_settings'];
 const BACKUP_STORAGE_KEY = 'db_backups';
 const MAX_BACKUPS = 12;
 let lastAutoBackupTs = 0;
@@ -122,7 +122,7 @@ const LOGO = 'assets/logo.jpg';
 // ---------- الربط السحابي مع Supabase (مزامنة تلقائية بين الكمبيوتر والجوال) ----------
 const SUPABASE_URL = 'https://yqnwfcctfrtqvmwjpaqs.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_gcnzFLJSzQRrH5QbOoeRSw_1xzaDd9F';
-const CLOUD_KEYS = ['users', 'reports', 'db_cases', 'db_tickets', 'db_hierarchy'];
+const CLOUD_KEYS = ['users', 'reports', 'db_cases', 'db_tickets', 'db_hierarchy', 'db_ranks', 'db_map', 'db_settings'];
 let cloudReady = false;
 const pendingPushes = new Set();
 const lastPushTime = {};
@@ -210,41 +210,248 @@ async function syncFromCloud() {
   }
 }
 
-// ---------- السلم الإداري الافتراضي (7 مستويات) ----------
-const HIERARCHY_RANKS = [
-  { level: 1, key: 'Police Chief', tier: 'tier-chief' },
-  { level: 2, key: 'Deputy Police Chief', tier: 'tier-chief' },
-  { level: 3, key: 'Detective Director', tier: 'tier-director' },
-  { level: 4, key: 'Detective Supervisor', tier: 'tier-supervisor' },
-  { level: 5, key: 'Detective |||', tier: 'tier-detective' },
-  { level: 6, key: 'Detective ||', tier: 'tier-detective' },
-  { level: 7, key: 'Detective |', tier: 'tier-detective' }
+// ---------- الصور العسكرية الجاهزة (عيال وبنات) + رفع صورة خاصة ----------
+function svgUri(svg) {
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg.trim());
+}
+
+const POLICE_AVATARS = [
+  {
+    id: 'm1',
+    label: 'ضابط عسكري',
+    src: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+      <rect width="120" height="120" rx="60" fill="#1e293b"/>
+      <path d="M22 120c4-24 18-36 38-36s34 12 38 36z" fill="#1d3557"/>
+      <path d="M52 84l8 16 8-16z" fill="#e2e8f0"/>
+      <path d="M58 92h4l2 18h-8z" fill="#0f172a"/>
+      <circle cx="76" cy="100" r="5" fill="#fbbf24"/>
+      <rect x="48" y="68" width="24" height="18" rx="8" fill="#f1c29b"/>
+      <circle cx="60" cy="54" r="21" fill="#f5cba7"/>
+      <path d="M36 44c2-15 12-23 24-23s22 8 24 23z" fill="#0f172a"/>
+      <rect x="34" y="40" width="52" height="7" rx="3.5" fill="#1e3a8a"/>
+      <circle cx="60" cy="31" r="4.5" fill="#fbbf24"/>
+      <circle cx="52" cy="54" r="2.6" fill="#0f172a"/><circle cx="68" cy="54" r="2.6" fill="#0f172a"/>
+      <path d="M53 64q7 5 14 0" fill="none" stroke="#7c2d12" stroke-width="2.5" stroke-linecap="round"/>
+    </svg>`)
+  },
+  {
+    id: 'm2',
+    label: 'محقق ملتحي',
+    src: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+      <rect width="120" height="120" rx="60" fill="#172554"/>
+      <path d="M22 120c4-24 18-36 38-36s34 12 38 36z" fill="#1e293b"/>
+      <path d="M50 84l10 18 10-18z" fill="#cbd5e1"/>
+      <circle cx="78" cy="101" r="5" fill="#f59e0b"/>
+      <rect x="49" y="68" width="22" height="18" rx="8" fill="#e6b08a"/>
+      <circle cx="60" cy="54" r="21" fill="#edb993"/>
+      <path d="M39 51c0-14 9-22 21-22s21 8 21 22c-3-8-10-12-21-12s-18 4-21 12z" fill="#1e1b18"/>
+      <path d="M41 58c1 12 9 19 19 19s18-7 19-19c-4 5-10 7-19 7s-15-2-19-7z" fill="#1e1b18"/>
+      <circle cx="52" cy="53" r="2.6" fill="#0f172a"/><circle cx="68" cy="53" r="2.6" fill="#0f172a"/>
+      <path d="M54 63q6 4 12 0" fill="none" stroke="#f8fafc" stroke-width="2.3" stroke-linecap="round"/>
+    </svg>`)
+  },
+  {
+    id: 'm3',
+    label: 'قائد تكتيكي',
+    src: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+      <rect width="120" height="120" rx="60" fill="#0f172a"/>
+      <path d="M22 120c4-24 18-36 38-36s34 12 38 36z" fill="#0f172a"/>
+      <rect x="38" y="90" width="44" height="30" rx="6" fill="#1e293b"/>
+      <circle cx="76" cy="99" r="5" fill="#38bdf8"/>
+      <rect x="49" y="68" width="22" height="18" rx="8" fill="#f1c29b"/>
+      <circle cx="60" cy="54" r="21" fill="#f5cba7"/>
+      <path d="M38 45c2-14 11-22 22-22s20 8 22 22z" fill="#334155"/>
+      <rect x="35" y="42" width="50" height="6" rx="3" fill="#0f172a"/>
+      <path d="M38 52h-4v10h4M82 52h4v10h-4" stroke="#64748b" stroke-width="3" fill="none"/>
+      <rect x="45" y="49" width="13" height="8" rx="3" fill="#0f172a"/>
+      <rect x="62" y="49" width="13" height="8" rx="3" fill="#0f172a"/>
+      <line x1="58" y1="53" x2="62" y2="53" stroke="#0f172a" stroke-width="2"/>
+      <path d="M53 65q7 4 14 0" fill="none" stroke="#7c2d12" stroke-width="2.4" stroke-linecap="round"/>
+    </svg>`)
+  },
+  {
+    id: 'm4',
+    label: 'رئيس شرطة',
+    src: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+      <rect width="120" height="120" rx="60" fill="#272013"/>
+      <path d="M22 120c4-24 18-36 38-36s34 12 38 36z" fill="#111827"/>
+      <path d="M51 84l9 18 9-18z" fill="#ffffff"/>
+      <path d="M58 93h4l2 18h-8z" fill="#d97706"/>
+      <polygon points="77,94 79,99 84,99 80,102 81,107 77,104 73,107 74,102 70,99 75,99" fill="#fbbf24"/>
+      <rect x="49" y="68" width="22" height="18" rx="8" fill="#e6b08a"/>
+      <circle cx="60" cy="54" r="21" fill="#f1c29b"/>
+      <path d="M35 43c3-15 13-24 25-24s22 9 25 24z" fill="#111827"/>
+      <rect x="33" y="40" width="54" height="6" rx="3" fill="#fbbf24"/>
+      <polygon points="60,25 62,30 67,30 63,33 64,38 60,35 56,38 57,33 53,30 58,30" fill="#fbbf24"/>
+      <circle cx="52" cy="54" r="2.6" fill="#0f172a"/><circle cx="68" cy="54" r="2.6" fill="#0f172a"/>
+      <path d="M53 64q7 4 14 0" fill="none" stroke="#7c2d12" stroke-width="2.4" stroke-linecap="round"/>
+    </svg>`)
+  },
+  {
+    id: 'f1',
+    label: 'ضابطة محجبة',
+    src: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+      <rect width="120" height="120" rx="60" fill="#1e293b"/>
+      <path d="M22 120c4-24 18-36 38-36s34 12 38 36z" fill="#1d3557"/>
+      <circle cx="77" cy="100" r="5" fill="#fbbf24"/>
+      <path d="M34 62c0-20 11-34 26-34s26 14 26 34c0 14-5 24-12 29H46c-7-5-12-15-12-29z" fill="#0f172a"/>
+      <circle cx="60" cy="55" r="19" fill="#f5cba7"/>
+      <path d="M40 42c4-11 11-16 20-16s16 5 20 16z" fill="#1e3a8a"/>
+      <circle cx="60" cy="34" r="4" fill="#fbbf24"/>
+      <circle cx="53" cy="55" r="2.5" fill="#0f172a"/><circle cx="67" cy="55" r="2.5" fill="#0f172a"/>
+      <path d="M54 64q6 4 12 0" fill="none" stroke="#9a3412" stroke-width="2.3" stroke-linecap="round"/>
+    </svg>`)
+  },
+  {
+    id: 'f2',
+    label: 'ضابطة عسكرية',
+    src: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+      <rect width="120" height="120" rx="60" fill="#172554"/>
+      <path d="M22 120c4-24 18-36 38-36s34 12 38 36z" fill="#1e3a8a"/>
+      <path d="M52 84l8 15 8-15z" fill="#e2e8f0"/>
+      <circle cx="77" cy="100" r="5" fill="#fbbf24"/>
+      <path d="M36 55c0-18 10-28 24-28s24 10 24 28v22H36z" fill="#271c19"/>
+      <circle cx="60" cy="55" r="19" fill="#f5cba7"/>
+      <path d="M36 42c3-14 12-21 24-21s21 7 24 21z" fill="#0f172a"/>
+      <rect x="35" y="39" width="50" height="6" rx="3" fill="#2563eb"/>
+      <circle cx="60" cy="31" r="4" fill="#fbbf24"/>
+      <circle cx="53" cy="55" r="2.5" fill="#0f172a"/><circle cx="67" cy="55" r="2.5" fill="#0f172a"/>
+      <path d="M54 64q6 4 12 0" fill="none" stroke="#9a3412" stroke-width="2.3" stroke-linecap="round"/>
+    </svg>`)
+  },
+  {
+    id: 'f3',
+    label: 'محققة ميدانية',
+    src: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+      <rect width="120" height="120" rx="60" fill="#0f172a"/>
+      <path d="M22 120c4-24 18-36 38-36s34 12 38 36z" fill="#1e293b"/>
+      <circle cx="77" cy="100" r="5" fill="#38bdf8"/>
+      <circle cx="84" cy="46" r="11" fill="#3b261d"/>
+      <path d="M38 54c0-16 10-26 22-26s22 10 22 26v18H38z" fill="#3b261d"/>
+      <circle cx="60" cy="55" r="19" fill="#f5cba7"/>
+      <path d="M41 49c4-11 11-16 19-16s15 5 19 16c-5-5-12-7-19-7s-14 2-19 7z" fill="#3b261d"/>
+      <circle cx="53" cy="56" r="2.5" fill="#0f172a"/><circle cx="67" cy="56" r="2.5" fill="#0f172a"/>
+      <path d="M54 65q6 4 12 0" fill="none" stroke="#9a3412" stroke-width="2.3" stroke-linecap="round"/>
+    </svg>`)
+  },
+  {
+    id: 'f4',
+    label: 'قائدة عسكرية',
+    src: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+      <rect width="120" height="120" rx="60" fill="#272013"/>
+      <path d="M22 120c4-24 18-36 38-36s34 12 38 36z" fill="#111827"/>
+      <path d="M52 84l8 16 8-16z" fill="#ffffff"/>
+      <polygon points="77,94 79,99 84,99 80,102 81,107 77,104 73,107 74,102 70,99 75,99" fill="#fbbf24"/>
+      <path d="M35 60c0-19 11-31 25-31s25 12 25 31c0 12-4 21-10 26H45c-6-5-10-14-10-26z" fill="#1f2937"/>
+      <circle cx="60" cy="55" r="19" fill="#f1c29b"/>
+      <rect x="35" y="38" width="50" height="6" rx="3" fill="#fbbf24"/>
+      <circle cx="53" cy="55" r="2.5" fill="#0f172a"/><circle cx="67" cy="55" r="2.5" fill="#0f172a"/>
+      <path d="M54 64q6 4 12 0" fill="none" stroke="#9a3412" stroke-width="2.3" stroke-linecap="round"/>
+    </svg>`)
+  }
+];
+
+function getAvatarSrc(avatar) {
+  if (!avatar) return POLICE_AVATARS[0].src;
+  if (avatar.startsWith('data:') || avatar.startsWith('http') || avatar.startsWith('assets/')) return avatar;
+  const found = POLICE_AVATARS.find(a => a.id === avatar);
+  return found ? found.src : POLICE_AVATARS[0].src;
+}
+
+function readAvatarImg(file) {
+  return new Promise(res => {
+    const r = new FileReader();
+    r.onload = () => {
+      const im = new Image();
+      im.onload = () => {
+        const size = 256;
+        const c = document.createElement('canvas');
+        c.width = size; c.height = size;
+        const ctx = c.getContext('2d');
+        const min = Math.min(im.width, im.height);
+        const sx = (im.width - min) / 2;
+        const sy = (im.height - min) / 2;
+        ctx.drawImage(im, sx, sy, min, min, 0, 0, size, size);
+        res(c.toDataURL('image/jpeg', 0.82));
+      };
+      im.src = r.result;
+    };
+    r.readAsDataURL(file);
+  });
+}
+
+// ---------- إعدادات الموقع (فتح/إغلاق الخريطة) ----------
+function getSetting(key, defVal) {
+  const list = load('db_settings');
+  const found = list.find(x => x.key === key);
+  return found ? found.value : defVal;
+}
+function setSetting(key, value) {
+  const list = load('db_settings').filter(x => x.key !== key);
+  list.push({ key, value });
+  return save('db_settings', list);
+}
+const isMapOpen = () => getSetting('mapOpen', true) !== false;
+
+// ---------- التسلسل الإداري والرتب الديناميكية ----------
+const DEFAULT_RANKS = [
+  { id: 'r-chief', title: 'رئاسة الشرطة (Police Chief)', short: 'Police Chief', tier: 'chief', legacyLevel: 1 },
+  { id: 'r-deputy', title: 'Deputy Police Chief', short: 'Deputy Police Chief', tier: 'command', legacyLevel: 2 },
+  { id: 'r-director', title: 'Detective Director', short: 'Detective Director', tier: 'director', legacyLevel: 3 },
+  { id: 'r-supervisor', title: 'Detective Supervisor', short: 'Detective Supervisor', tier: 'supervisor', legacyLevel: 4 },
+  { id: 'r-det3', title: 'Detective |||', short: 'Detective |||', tier: 'detective', legacyLevel: 5 },
+  { id: 'r-det2', title: 'Detective ||', short: 'Detective ||', tier: 'detective', legacyLevel: 6 },
+  { id: 'r-det1', title: 'Detective |', short: 'Detective |', tier: 'detective', legacyLevel: 7 }
 ];
 
 const DEFAULT_HIERARCHY = [
-  { id: 'h-chief', level: 1, rank: 'Police Chief', name: 'Abdullah Turki' },
-  { id: 'h-deputy', level: 2, rank: 'Deputy Police Chief', name: 'JAX lee' },
-  { id: 'h-dir', level: 3, rank: 'Detective Director', name: 'Nawaf Nasser' },
-  { id: 'h-sup1', level: 4, rank: 'Detective Supervisor', name: 'Jehad Basem' },
-  { id: 'h-sup2', level: 4, rank: 'Detective Supervisor', name: 'Jubran Albeshre' }
+  { id: 'h-chief', rankId: 'r-chief', level: 1, rank: 'Police Chief', name: 'Abdullah Turki', avatar: 'm4', discord: '', sub: '', badges: '' },
+  { id: 'h-deputy', rankId: 'r-deputy', level: 2, rank: 'Deputy Police Chief', name: 'JAX lee', avatar: 'm1', discord: '', sub: '', badges: '' },
+  { id: 'h-dir', rankId: 'r-director', level: 3, rank: 'Detective Director', name: 'Nawaf Nasser', avatar: 'm2', discord: '', sub: '', badges: '' },
+  { id: 'h-sup1', rankId: 'r-supervisor', level: 4, rank: 'Detective Supervisor', name: 'Jehad Basem', avatar: 'm3', discord: '', sub: '', badges: '' },
+  { id: 'h-sup2', rankId: 'r-supervisor', level: 4, rank: 'Detective Supervisor', name: 'Jubran Albeshre', avatar: 'm1', discord: '', sub: '', badges: '' }
 ];
+
+function getRanks() {
+  const stored = localStorage.getItem('db_ranks');
+  if (!stored) {
+    save('db_ranks', DEFAULT_RANKS);
+    return [...DEFAULT_RANKS];
+  }
+  try {
+    const parsed = JSON.parse(stored);
+    return Array.isArray(parsed) && parsed.length ? parsed : [...DEFAULT_RANKS];
+  } catch {
+    return [...DEFAULT_RANKS];
+  }
+}
 
 function getHierarchy() {
   const stored = localStorage.getItem('db_hierarchy');
+  let list;
   if (!stored) {
     save('db_hierarchy', DEFAULT_HIERARCHY);
-    return [...DEFAULT_HIERARCHY];
+    list = [...DEFAULT_HIERARCHY];
+  } else {
+    try { list = JSON.parse(stored); } catch { list = [...DEFAULT_HIERARCHY]; }
   }
-  try {
-    return JSON.parse(stored);
-  } catch {
-    return [...DEFAULT_HIERARCHY];
-  }
+  const ranks = getRanks();
+  return list.map(m => {
+    if (!m.rankId) {
+      const match = ranks.find(r => r.legacyLevel === m.level || r.short === m.rank || r.title === m.rank);
+      return { ...m, rankId: match ? match.id : (ranks[ranks.length - 1]?.id || 'r-det1') };
+    }
+    return m;
+  });
 }
 
 function getTicketRecipients() {
   const H = getHierarchy();
-  const leaders = H.filter(x => x.level === 3 || x.level === 4);
+  const leaders = H.filter(x =>
+    x.rankId === 'r-director' || x.rankId === 'r-supervisor' ||
+    x.level === 3 || x.level === 4 ||
+    /director|supervisor/i.test(x.rank || '')
+  );
   if (leaders.length) {
     return leaders.map(x => ({
       id: `${x.rank} — ${x.name}`,
@@ -415,6 +622,7 @@ function renderChrome(activePage) {
       (m ? railLink('new', 'new', 'fa-file-circle-plus', t('navNewReport')) : '') +
       (m ? railLink('tickets', 'tickets', 'fa-ticket', t('navTickets')) : '') +
       railLink('hierarchy', 'hierarchy', 'fa-sitemap', t('navHierarchy')) +
+      (isMapOpen() || isAdmin() ? railLink('map', 'map', 'fa-map-location-dot', t('navMap')) : '') +
       (m && m.role === 'admin' ? railLink('admin', 'admin', 'fa-gear', t('navAdmin')) : '');
   }
 
@@ -1244,37 +1452,87 @@ function bindTickets() {
   }
 }
 
-// ---------- السلم الإداري (شجرة إدارية مع إضافة وحذف) ----------
+// ---------- التسلسل الإداري المطور (نفس تصميم الصورة + صور عسكرية + ترتيب وإضافة رتب) ----------
+let editingHierId = null;
+let selectedHierAvatar = 'm1';
+
+function hierCardHtml(mb, rk, adminMode, isChief) {
+  const badges = (mb.badges || '').split(/[,،]/).map(s => s.trim()).filter(Boolean);
+  const tierClass = isChief ? 'is-chief' : `is-${rk.tier || 'detective'}`;
+  const showVerified = isChief || rk.tier === 'command' || rk.tier === 'director';
+  return `
+  <div class="hier-card ${tierClass}">
+    <img src="${esc(getAvatarSrc(mb.avatar))}" alt="${esc(mb.name)}" class="hier-avatar" />
+    <div class="hier-info">
+      <div class="hier-name" dir="ltr">
+        <span>${esc(mb.name)}</span>
+        ${showVerified ? '<i class="fa-solid fa-circle-check hier-verified" aria-hidden="true"></i>' : ''}
+      </div>
+      <div class="hier-role" dir="ltr">${esc(rk.short || rk.title)}</div>
+      ${mb.sub ? `<div class="hier-sub">${esc(mb.sub)}</div>` : ''}
+      ${badges.length ? `<div class="hier-badges">${badges.map(b => `<span class="hier-badge">${esc(b)}</span>`).join('')}</div>` : ''}
+      ${mb.discord ? `
+        <button type="button" class="hier-discord-btn" data-copydiscord="${esc(mb.discord)}" dir="ltr">
+          <i class="fa-regular fa-copy" aria-hidden="true"></i>
+          <span>${esc(mb.discord)}</span>
+        </button>` : ''}
+    </div>
+    ${adminMode ? `
+      <div class="hier-card-admin">
+        <button type="button" class="btn btn-outline btn-xs" data-edith="${mb.id}" title="${t('edit')}">
+          <i class="fa-solid fa-pen" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="btn btn-danger btn-xs" data-delh="${mb.id}" title="${t('del')}">
+          <i class="fa-solid fa-trash" aria-hidden="true"></i>
+        </button>
+      </div>` : ''}
+  </div>`;
+}
+
 function hierarchyPage() {
+  const ranks = getRanks();
   const H = getHierarchy();
   const adminMode = isAdmin();
+  const editObj = editingHierId ? H.find(x => x.id === editingHierId) : null;
+  if (editObj && !selectedHierAvatar) selectedHierAvatar = editObj.avatar || 'm1';
 
-  const treeHtml = HIERARCHY_RANKS.map((rk, idx) => {
-    const members = H.filter(x => x.level === rk.level);
-    return `
-      <div class="tree-level">
-        ${idx > 0 ? '<div class="tree-connector" aria-hidden="true"></div>' : ''}
-        <div class="tree-level-label" dir="ltr">${esc(rk.key)}</div>
-        <div class="tree-nodes ${members.length > 1 ? 'has-multiple' : ''}">
-          ${members.length
-            ? members.map(mb => `
-                <div class="tree-node ${rk.tier}">
-                  <span class="tree-node-rank" dir="ltr">${esc(rk.key)}</span>
-                  <div class="tree-node-name" dir="ltr">${esc(mb.name)}</div>
-                  ${adminMode ? `
-                    <div class="tree-node-actions">
-                      <button type="button" class="btn btn-danger btn-xs" data-delh="${mb.id}" title="${t('del')}">
-                        <i class="fa-solid fa-trash" aria-hidden="true"></i>
-                      </button>
-                    </div>` : ''}
-                </div>`).join('')
-            : `<div class="tree-node ${rk.tier}" style="opacity:.72;border-style:dashed;">
-                <span class="tree-node-rank" dir="ltr">${esc(rk.key)}</span>
-                <span class="tree-node-empty">${t('rankVacant')}</span>
-              </div>`}
-        </div>
+  const firstRank = ranks[0];
+  const restRanks = ranks.slice(1);
+  const chiefMembers = firstRank ? H.filter(x => x.rankId === firstRank.id) : [];
+
+  const boardHtml = `
+  <div class="hier-board">
+    <div class="hier-top-bar">
+      <div class="hier-top-title">
+        <h2>${t('hierTitleOnly')}</h2>
+        <span class="hier-top-kicker" dir="ltr"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> ADMINISTRATIVE HIERARCHY</span>
+      </div>
+      <span class="hier-copy-hint">${t('hierCopyHint')}</span>
+    </div>
+
+    ${firstRank ? `
+      <div class="hier-chief-wrap">
+        <span class="hier-pill is-chief"><i class="fa-solid fa-crown" aria-hidden="true"></i> ${esc(firstRank.title)}</span>
+        ${chiefMembers.length
+          ? chiefMembers.map(mb => hierCardHtml(mb, firstRank, adminMode, true)).join('')
+          : `<div class="hier-card is-chief" style="opacity:.7;border-style:dashed;"><span class="tree-node-empty">${t('rankVacant')}</span></div>`}
+      </div>
+      <hr class="hier-divider" />` : ''}
+
+    ${restRanks.map(rk => {
+      const members = H.filter(x => x.rankId === rk.id);
+      return `
+      <div class="hier-group">
+        <span class="hier-pill is-${rk.tier || 'detective'}">
+          <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+          <span>${esc(rk.title)} (${members.length})</span>
+        </span>
+        ${members.length
+          ? `<div class="hier-grid">${members.map(mb => hierCardHtml(mb, rk, adminMode, false)).join('')}</div>`
+          : `<div class="empty-state" style="padding:18px;"><span>${t('rankVacant')}</span></div>`}
       </div>`;
-  }).join('');
+    }).join('')}
+  </div>`;
 
   return `
   <div class="page-header">
@@ -1282,9 +1540,9 @@ function hierarchyPage() {
       <div class="breadcrumbs">
         <a class="crumb-link" href="#home">${t('navHome')}</a>
         <span>/</span>
-        <span>${t('navHierarchy')}</span>
+        <span>${t('hierTitleOnly')}</span>
       </div>
-      <h2 class="page-title">${t('hierarchyTitle')}</h2>
+      <h2 class="page-title">${t('hierTitleOnly')}</h2>
     </div>
     ${adminMode ? `
       <div class="header-actions">
@@ -1295,51 +1553,166 @@ function hierarchyPage() {
       </div>` : ''}
   </div>
 
-  <div class="${adminMode ? 'workspace-grid' : ''}" style="${adminMode ? 'grid-template-columns:minmax(0,1.55fr) minmax(0,.85fr);' : ''}">
+  <div class="panel-card" style="margin-bottom:20px;">
+    ${boardHtml}
+  </div>
+
+  ${adminMode ? `
+  <div class="workspace-grid">
+    <!-- إضافة / تعديل عضو -->
     <div class="panel-card">
       <div class="panel-header">
-        <h3><i class="fa-solid fa-sitemap" aria-hidden="true"></i> ${t('hierarchyTreeTitle')}</h3>
-        <span class="panel-tag" dir="ltr">Detective Bureau</span>
+        <h3><i class="fa-solid fa-user-plus" aria-hidden="true"></i> ${editObj ? t('hierEditMember') : t('hierarchyAddTitle')}</h3>
       </div>
-      <div class="org-tree">${treeHtml}</div>
+      <form id="hierarchyForm" class="styled-form">
+        <div class="form-group">
+          <label>${t('hierarchyRank')}</label>
+          <select name="rankId" dir="ltr" required>
+            ${ranks.map(rk => `<option value="${esc(rk.id)}" ${editObj && editObj.rankId === rk.id ? 'selected' : ''}>${esc(rk.title)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>${t('hierarchyName')}</label>
+          <select name="accountUser" id="hierarchyAccountSelect">
+            <option value="">${t('hierarchySelectAcc')}</option>
+            ${load('users').map(u => `<option value="${esc(u.u)}" data-uname="${esc(u.name)}">${esc(u.name)} (@${esc(u.u)})</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>${t('hierarchyCustomOpt')}</label>
+          <input type="text" name="name" id="hierarchyCustomName" dir="ltr" value="${esc(editObj?.name || '')}" placeholder="${t('hierarchyCustomPh')}" />
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label>${t('hierDiscordOpt')}</label>
+            <input type="text" name="discord" dir="ltr" value="${esc(editObj?.discord || '')}" placeholder="743681615368..." />
+          </div>
+          <div class="form-group">
+            <label>${t('hierSubOpt')}</label>
+            <input type="text" name="sub" value="${esc(editObj?.sub || '')}" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>${t('hierBadgesOpt')}</label>
+          <input type="text" name="badges" dir="ltr" value="${esc(editObj?.badges || '')}" placeholder="HC, FTO, DB..." />
+        </div>
+        <div class="form-group">
+          <label>${t('hierAvatarLabel')}</label>
+          <div class="avatar-picker-grid" id="hierAvatarGrid">
+            ${POLICE_AVATARS.map(av => `
+              <button type="button" class="avatar-opt ${selectedHierAvatar === av.id ? 'selected' : ''}" data-pickav="${av.id}">
+                <img src="${av.src}" alt="${esc(av.label)}" />
+                <span>${esc(av.label)}</span>
+              </button>`).join('')}
+          </div>
+          <div style="margin-top:8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <label class="btn btn-outline btn-xs" for="hierCustomAvatarFile" style="cursor:pointer;">
+              <i class="fa-solid fa-upload"></i> ${t('hierUploadAvatar')}
+              <input type="file" id="hierCustomAvatarFile" accept="image/*" hidden />
+            </label>
+            <img id="hierAvatarPreview" src="${esc(getAvatarSrc(selectedHierAvatar))}" alt="" style="width:42px;height:42px;border-radius:50%;object-fit:cover;border:2px solid var(--accent);" />
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">
+            <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
+            <span>${editObj ? t('save') : t('hierarchyAddBtn')}</span>
+          </button>
+          ${editObj ? `<button type="button" id="cancelEditHierBtn" class="btn btn-outline">${t('cancel')}</button>` : ''}
+        </div>
+      </form>
     </div>
 
-    ${adminMode ? `
-      <div class="panel-card">
-        <div class="panel-header">
-          <h3><i class="fa-solid fa-user-plus" aria-hidden="true"></i> ${t('hierarchyAddTitle')}</h3>
+    <!-- إدارة وترتيب الرتب -->
+    <div class="panel-card">
+      <div class="panel-header">
+        <h3><i class="fa-solid fa-layer-group" aria-hidden="true"></i> ${t('hierRanksMgrTitle')}</h3>
+        <span class="panel-tag">${ranks.length}</span>
+      </div>
+      <div class="rank-mgr-list">
+        ${ranks.map((rk, i) => `
+          <div class="rank-mgr-row">
+            <div class="rank-mgr-title">
+              <span class="rank-mgr-num">${i + 1}</span>
+              <span dir="ltr">${esc(rk.title)}</span>
+            </div>
+            <div class="header-actions">
+              <button type="button" class="btn btn-outline btn-xs" data-rankup="${i}" ${i === 0 ? 'disabled' : ''} title="Up">
+                <i class="fa-solid fa-arrow-up"></i>
+              </button>
+              <button type="button" class="btn btn-outline btn-xs" data-rankdown="${i}" ${i === ranks.length - 1 ? 'disabled' : ''} title="Down">
+                <i class="fa-solid fa-arrow-down"></i>
+              </button>
+              ${ranks.length > 1 ? `
+                <button type="button" class="btn btn-danger btn-xs" data-delrank="${esc(rk.id)}" title="${t('del')}">
+                  <i class="fa-solid fa-trash"></i>
+                </button>` : ''}
+            </div>
+          </div>`).join('')}
+      </div>
+
+      <form id="addRankForm" class="styled-form" style="padding-top:12px;border-top:1px dashed var(--border-subtle);">
+        <div class="form-group">
+          <label>${t('hierNewRankName')}</label>
+          <input type="text" name="title" dir="ltr" required placeholder="${t('hierNewRankPh')}" />
         </div>
-        <form id="hierarchyForm" class="styled-form">
+        <div class="form-row-2">
           <div class="form-group">
-            <label>${t('hierarchyRank')}</label>
-            <select name="level" dir="ltr" required>
-              ${HIERARCHY_RANKS.map(rk => `<option value="${rk.level}">${esc(rk.key)}</option>`).join('')}
+            <label>${t('hierNewRankPos')}</label>
+            <select name="insertIdx">
+              <option value="0">${t('hierPosFirst')}</option>
+              ${ranks.map((rk, idx) => `<option value="${idx + 1}" ${idx === ranks.length - 1 ? 'selected' : ''}>${t('hierPosAfter')}: ${esc(rk.short || rk.title)}</option>`).join('')}
             </select>
           </div>
           <div class="form-group">
-            <label>${t('hierarchyName')}</label>
-            <select name="accountUser" id="hierarchyAccountSelect">
-              <option value="">${t('hierarchySelectAcc')}</option>
-              ${load('users').map(u => `<option value="${esc(u.u)}" data-uname="${esc(u.name)}">${esc(u.name)} (@${esc(u.u)})</option>`).join('')}
+            <label>${t('hierNewRankTier')}</label>
+            <select name="tier">
+              <option value="chief">${t('hierTierChief')}</option>
+              <option value="command">${t('hierTierCommand')}</option>
+              <option value="director">${t('hierTierDirector')}</option>
+              <option value="supervisor">${t('hierTierSupervisor')}</option>
+              <option value="detective" selected>${t('hierTierDetective')}</option>
             </select>
           </div>
-          <div class="form-group">
-            <label>${t('hierarchyCustomOpt')}</label>
-            <input type="text" name="name" id="hierarchyCustomName" dir="ltr" placeholder="${t('hierarchyCustomPh')}" />
-          </div>
-          <div class="form-actions">
-            <button type="submit" class="btn btn-primary btn-full">
-              <i class="fa-solid fa-plus" aria-hidden="true"></i>
-              <span>${t('hierarchyAddBtn')}</span>
-            </button>
-          </div>
-        </form>
-      </div>` : ''}
-  </div>`;
+        </div>
+        <button type="submit" class="btn btn-primary btn-full">
+          <i class="fa-solid fa-plus"></i> ${t('hierAddRankBtn')}
+        </button>
+      </form>
+    </div>
+  </div>` : ''}`;
 }
 
 function bindHierarchy() {
-  const hf = $('#hierarchyForm');
+  document.querySelectorAll('[data-copydiscord]').forEach(btn => {
+    btn.onclick = () => {
+      navigator.clipboard?.writeText(btn.dataset.copydiscord).catch(() => {});
+      toast(t('hierCopied'));
+    };
+  });
+
+  document.querySelectorAll('[data-pickav]').forEach(btn => {
+    btn.onclick = () => {
+      selectedHierAvatar = btn.dataset.pickav;
+      document.querySelectorAll('#hierAvatarGrid .avatar-opt').forEach(b => b.classList.toggle('selected', b.dataset.pickav === selectedHierAvatar));
+      const pv = $('#hierAvatarPreview');
+      if (pv) pv.src = getAvatarSrc(selectedHierAvatar);
+    };
+  });
+
+  const customAvFile = $('#hierCustomAvatarFile');
+  if (customAvFile) {
+    customAvFile.onchange = async e => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      selectedHierAvatar = await readAvatarImg(f);
+      document.querySelectorAll('#hierAvatarGrid .avatar-opt').forEach(b => b.classList.remove('selected'));
+      const pv = $('#hierAvatarPreview');
+      if (pv) pv.src = selectedHierAvatar;
+      e.target.value = '';
+    };
+  }
+
   const accSel = $('#hierarchyAccountSelect');
   const customInp = $('#hierarchyCustomName');
   if (accSel && customInp) {
@@ -1349,31 +1722,81 @@ function bindHierarchy() {
       if (uname) customInp.value = uname;
     };
   }
+
+  const hf = $('#hierarchyForm');
   if (hf) {
     hf.onsubmit = e => {
       e.preventDefault();
       const f = Object.fromEntries(new FormData(e.target));
-      const level = Number(f.level);
-      const rk = HIERARCHY_RANKS.find(x => x.level === level);
+      const ranks = getRanks();
+      const rk = ranks.find(r => r.id === f.rankId) || ranks[0];
       const accUser = (f.accountUser || '').trim();
       const chosenName = (f.name || '').trim() || (accUser ? (load('users').find(u => u.u === accUser)?.name || '') : '');
       if (!chosenName) return;
       const H = getHierarchy();
-      const newId = uid();
-      H.push({ id: newId, level, rank: rk.key, name: chosenName });
-      save('db_hierarchy', H);
-      if (accUser) {
-        const U = load('users');
-        const targetAcc = U.find(u => u.u === accUser);
-        if (targetAcc) {
-          targetAcc.linkedHierarchyId = newId;
-          save('users', U);
+      if (editingHierId) {
+        const target = H.find(x => x.id === editingHierId);
+        if (target) {
+          Object.assign(target, {
+            rankId: rk.id,
+            rank: rk.short || rk.title,
+            name: chosenName,
+            discord: (f.discord || '').trim(),
+            sub: (f.sub || '').trim(),
+            badges: (f.badges || '').trim(),
+            avatar: selectedHierAvatar || target.avatar || 'm1'
+          });
+        }
+        editingHierId = null;
+      } else {
+        const newId = uid();
+        H.push({
+          id: newId,
+          rankId: rk.id,
+          rank: rk.short || rk.title,
+          name: chosenName,
+          discord: (f.discord || '').trim(),
+          sub: (f.sub || '').trim(),
+          badges: (f.badges || '').trim(),
+          avatar: selectedHierAvatar || 'm1'
+        });
+        if (accUser) {
+          const U = load('users');
+          const targetAcc = U.find(u => u.u === accUser);
+          if (targetAcc) {
+            targetAcc.linkedHierarchyId = newId;
+            save('users', U);
+          }
         }
       }
+      save('db_hierarchy', H);
+      selectedHierAvatar = 'm1';
       toast(t('toastSaved'));
       route();
     };
   }
+
+  const cancelBtn = $('#cancelEditHierBtn');
+  if (cancelBtn) {
+    cancelBtn.onclick = () => {
+      editingHierId = null;
+      selectedHierAvatar = 'm1';
+      route();
+    };
+  }
+
+  document.querySelectorAll('[data-edith]').forEach(b => {
+    b.onclick = () => {
+      const H = getHierarchy();
+      const target = H.find(x => x.id === b.dataset.edith);
+      if (!target) return;
+      editingHierId = target.id;
+      selectedHierAvatar = target.avatar || 'm1';
+      route();
+      setTimeout(() => $('#hierarchyForm')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60);
+    };
+  });
+
   document.querySelectorAll('[data-delh]').forEach(b => {
     b.onclick = () => {
       if (confirm(t('confirmDelHierarchy'))) {
@@ -1384,13 +1807,391 @@ function bindHierarchy() {
       }
     };
   });
+
+  document.querySelectorAll('[data-rankup]').forEach(b => {
+    b.onclick = () => {
+      const i = Number(b.dataset.rankup);
+      const ranks = getRanks();
+      if (i > 0) {
+        [ranks[i - 1], ranks[i]] = [ranks[i], ranks[i - 1]];
+        save('db_ranks', ranks);
+        toast(t('toastSaved'));
+        route();
+      }
+    };
+  });
+
+  document.querySelectorAll('[data-rankdown]').forEach(b => {
+    b.onclick = () => {
+      const i = Number(b.dataset.rankdown);
+      const ranks = getRanks();
+      if (i < ranks.length - 1) {
+        [ranks[i + 1], ranks[i]] = [ranks[i], ranks[i + 1]];
+        save('db_ranks', ranks);
+        toast(t('toastSaved'));
+        route();
+      }
+    };
+  });
+
+  document.querySelectorAll('[data-delrank]').forEach(b => {
+    b.onclick = () => {
+      if (confirm(t('hierDelRankConfirm'))) {
+        createBackupSnapshot(t('backupPreDelete'));
+        const id = b.dataset.delrank;
+        const ranks = getRanks().filter(r => r.id !== id);
+        if (!ranks.length) return;
+        save('db_ranks', ranks);
+        toast(t('toastDeleted'));
+        route();
+      }
+    };
+  });
+
+  const addRankForm = $('#addRankForm');
+  if (addRankForm) {
+    addRankForm.onsubmit = e => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target));
+      const title = (f.title || '').trim();
+      if (!title) return;
+      const ranks = getRanks();
+      const idx = Math.max(0, Math.min(ranks.length, Number(f.insertIdx)));
+      ranks.splice(idx, 0, {
+        id: 'r-' + uid(),
+        title,
+        short: title,
+        tier: f.tier || 'detective'
+      });
+      save('db_ranks', ranks);
+      toast(t('toastSaved'));
+      route();
+    };
+  }
+
   const resetBtn = $('#resetHierarchyBtn');
   if (resetBtn) {
     resetBtn.onclick = () => {
       if (confirm(t('confirmResetHierarchy'))) {
         createBackupSnapshot(t('backupPreDelete'));
+        save('db_ranks', DEFAULT_RANKS);
         save('db_hierarchy', DEFAULT_HIERARCHY);
+        editingHierId = null;
         toast(t('toastSaved'));
+        route();
+      }
+    };
+  }
+}
+
+// ---------- قسم الخريطة التفاعلية (قابل للفتح والإغلاق من الإدارة) ----------
+let selectedMapPinId = null;
+let selectedMapAvatar = 'm1';
+let draftPinCoords = { x: 50, y: 50 };
+
+function mapPage() {
+  const open = isMapOpen();
+  const adminMode = isAdmin();
+  if (!open && !adminMode) {
+    return `
+    <div class="panel-card" style="text-align:center;padding:56px 24px;">
+      <i class="fa-solid fa-lock" style="font-size:2.6rem;color:var(--accent-bright);margin-bottom:12px;"></i>
+      <h2 style="margin:0 0 8px;">${t('mapTitle')}</h2>
+      <p style="color:var(--text-secondary);margin:0;">${t('mapClosedMsg')}</p>
+    </div>`;
+  }
+
+  const pins = load('db_map');
+  const activePin = selectedMapPinId ? pins.find(p => p.id === selectedMapPinId) : null;
+
+  return `
+  <div class="page-header">
+    <div>
+      <div class="breadcrumbs">
+        <a class="crumb-link" href="#home">${t('navHome')}</a>
+        <span>/</span>
+        <span>${t('navMap')}</span>
+      </div>
+      <h2 class="page-title">${t('mapTitle')}</h2>
+    </div>
+    ${adminMode ? `
+      <div class="header-actions">
+        <span class="tag ${open ? 'tag-green' : 'tag-red'}">
+          <i class="fa-solid ${open ? 'fa-lock-open' : 'fa-lock'}"></i>
+          ${open ? t('mapOpenState') : t('mapClosedState')}
+        </span>
+        <button type="button" id="toggleMapOpenBtn" class="btn ${open ? 'btn-danger' : 'btn-primary'} btn-sm">
+          <i class="fa-solid ${open ? 'fa-eye-slash' : 'fa-eye'}"></i>
+          <span>${open ? t('mapCloseBtn') : t('mapOpenBtn')}</span>
+        </button>
+      </div>` : ''}
+  </div>
+
+  <div class="panel-card" style="padding:14px;margin-bottom:20px;">
+    <div class="map-canvas" id="investigationMapCanvas">
+      <div class="map-radar-ring" style="width:200px;height:200px;"></div>
+      <div class="map-radar-ring" style="width:380px;height:380px;"></div>
+      <div class="map-radar-ring" style="width:560px;height:560px;"></div>
+      <span class="map-coords" dir="ltr">LSPD • TACTICAL BOARD (${pins.length})</span>
+      ${pins.length
+        ? pins.map(pin => `
+            <button type="button" class="map-pin" data-openpin="${pin.id}" style="left:${pin.x ?? 50}%;top:${pin.y ?? 50}%;">
+              <div class="map-pin-img-wrap">
+                <img src="${esc(getAvatarSrc(pin.avatar))}" alt="${esc(pin.name)}" />
+                <span class="map-pin-count">${(pin.names?.length || 0) + (pin.items?.length || 0)}</span>
+              </div>
+              <span class="map-pin-label">${esc(pin.name)}</span>
+              ${pin.category ? `<span class="map-pin-cat">${esc(pin.category)}</span>` : ''}
+            </button>`).join('')
+        : `<div style="position:absolute;inset:0;display:grid;place-items:center;color:var(--text-muted);padding:20px;text-align:center;">${t('mapEmpty')}</div>`}
+    </div>
+    ${adminMode ? `<div style="margin-top:8px;font-size:.8rem;color:var(--text-muted);"><i class="fa-solid fa-crosshairs" style="color:var(--accent-bright);"></i> ${t('mapPinHint')} (<span id="mapCoordPreview" dir="ltr">X: ${draftPinCoords.x}% , Y: ${draftPinCoords.y}%</span>)</div>` : ''}
+  </div>
+
+  ${adminMode ? `
+  <div class="panel-card">
+    <div class="panel-header">
+      <h3><i class="fa-solid fa-location-dot" aria-hidden="true"></i> ${t('mapAddPinTitle')}</h3>
+    </div>
+    <form id="mapPinForm" class="styled-form">
+      <div class="form-row-2">
+        <div class="form-group">
+          <label>${t('mapPinName')}</label>
+          <input type="text" name="name" required placeholder="${t('mapPinNamePh')}" />
+        </div>
+        <div class="form-group">
+          <label>${t('mapPinCat')}</label>
+          <input type="text" name="category" placeholder="${t('mapPinCatPh')}" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label>${t('hierAvatarLabel')}</label>
+        <div class="avatar-picker-grid" id="mapAvatarGrid">
+          ${POLICE_AVATARS.map(av => `
+            <button type="button" class="avatar-opt ${selectedMapAvatar === av.id ? 'selected' : ''}" data-pickmapav="${av.id}">
+              <img src="${av.src}" alt="${esc(av.label)}" />
+              <span>${esc(av.label)}</span>
+            </button>`).join('')}
+        </div>
+        <div style="margin-top:8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <label class="btn btn-outline btn-xs" for="mapCustomAvatarFile" style="cursor:pointer;">
+            <i class="fa-solid fa-upload"></i> ${t('hierUploadAvatar')}
+            <input type="file" id="mapCustomAvatarFile" accept="image/*" hidden />
+          </label>
+          <img id="mapAvatarPreview" src="${esc(getAvatarSrc(selectedMapAvatar))}" alt="" style="width:42px;height:42px;border-radius:50%;object-fit:cover;border:2px solid var(--accent);" />
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">
+          <i class="fa-solid fa-plus"></i> ${t('mapAddPinBtn')}
+        </button>
+      </div>
+    </form>
+  </div>` : ''}
+
+  ${activePin ? `
+  <div class="map-modal-overlay" id="mapModalOverlay">
+    <div class="map-modal-box">
+      <div class="map-modal-head">
+        <img src="${esc(getAvatarSrc(activePin.avatar))}" alt="${esc(activePin.name)}" />
+        <div style="flex:1;min-width:0;">
+          <h3 style="margin:0;font-size:1.35rem;color:var(--fg-strong);">${esc(activePin.name)}</h3>
+          ${activePin.category ? `<span class="tag" style="margin-top:6px;">${esc(activePin.category)}</span>` : ''}
+        </div>
+        <button type="button" id="closeMapModalBtn" class="btn btn-outline btn-xs">${t('mapCloseModal')}</button>
+      </div>
+
+      <div>
+        <h4 style="margin:0 0 10px;color:var(--accent-bright);"><i class="fa-solid fa-users"></i> ${t('mapRelatedNames')}</h4>
+        ${(activePin.names || []).length
+          ? `<div class="map-chips">${activePin.names.map((nm, idx) => `
+              <span class="map-chip">
+                <span>${esc(nm)}</span>
+                ${adminMode ? `<button type="button" data-delpinname="${idx}">×</button>` : ''}
+              </span>`).join('')}</div>`
+          : `<div style="font-size:.86rem;color:var(--text-muted);">${t('mapNoItems')}</div>`}
+        ${adminMode ? `
+          <form id="addPinNameForm" class="header-actions" style="margin-top:10px;">
+            <input type="text" name="val" class="compact-input" style="flex:1;" required placeholder="${t('mapAddNamePh')}" />
+            <button type="submit" class="btn btn-primary btn-xs">${t('mapAddBtn')}</button>
+          </form>` : ''}
+      </div>
+
+      <div>
+        <h4 style="margin:0 0 10px;color:var(--accent-bright);"><i class="fa-solid fa-box-archive"></i> ${t('mapRelatedItems')}</h4>
+        ${(activePin.items || []).length
+          ? `<div class="tk-log-list">${activePin.items.map((it, idx) => `
+              <div class="tk-log-row">
+                <span>${esc(it)}</span>
+                ${adminMode ? `<button type="button" class="btn btn-danger btn-xs" data-delpinitem="${idx}"><i class="fa-solid fa-trash"></i></button>` : ''}
+              </div>`).join('')}</div>`
+          : `<div style="font-size:.86rem;color:var(--text-muted);">${t('mapNoItems')}</div>`}
+        ${adminMode ? `
+          <form id="addPinItemForm" class="header-actions" style="margin-top:10px;">
+            <input type="text" name="val" class="compact-input" style="flex:1;" required placeholder="${t('mapAddItemPh')}" />
+            <button type="submit" class="btn btn-primary btn-xs">${t('mapAddBtn')}</button>
+          </form>` : ''}
+      </div>
+
+      ${adminMode ? `
+        <div style="padding-top:12px;border-top:1px dashed var(--border-subtle);display:flex;justify-content:flex-end;">
+          <button type="button" id="delMapPinBtn" class="btn btn-danger btn-xs">
+            <i class="fa-solid fa-trash"></i> ${t('del')}
+          </button>
+        </div>` : ''}
+    </div>
+  </div>` : ''}`;
+}
+
+function bindMap() {
+  const toggleBtn = $('#toggleMapOpenBtn');
+  if (toggleBtn) {
+    toggleBtn.onclick = () => {
+      setSetting('mapOpen', !isMapOpen());
+      toast(t('toastSaved'));
+      route();
+    };
+  }
+
+  const canvas = $('#investigationMapCanvas');
+  if (canvas && isAdmin()) {
+    canvas.onclick = e => {
+      if (e.target.closest('[data-openpin]')) return;
+      const rect = canvas.getBoundingClientRect();
+      draftPinCoords = {
+        x: Math.max(8, Math.min(92, Math.round(((e.clientX - rect.left) / rect.width) * 100))),
+        y: Math.max(12, Math.min(88, Math.round(((e.clientY - rect.top) / rect.height) * 100)))
+      };
+      const lbl = $('#mapCoordPreview');
+      if (lbl) lbl.textContent = `X: ${draftPinCoords.x}% , Y: ${draftPinCoords.y}%`;
+    };
+  }
+
+  document.querySelectorAll('[data-openpin]').forEach(btn => {
+    btn.onclick = () => {
+      selectedMapPinId = btn.dataset.openpin;
+      route();
+    };
+  });
+
+  document.querySelectorAll('[data-pickmapav]').forEach(btn => {
+    btn.onclick = () => {
+      selectedMapAvatar = btn.dataset.pickmapav;
+      document.querySelectorAll('#mapAvatarGrid .avatar-opt').forEach(b => b.classList.toggle('selected', b.dataset.pickmapav === selectedMapAvatar));
+      const pv = $('#mapAvatarPreview');
+      if (pv) pv.src = getAvatarSrc(selectedMapAvatar);
+    };
+  });
+
+  const customMapAv = $('#mapCustomAvatarFile');
+  if (customMapAv) {
+    customMapAv.onchange = async e => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      selectedMapAvatar = await readAvatarImg(f);
+      document.querySelectorAll('#mapAvatarGrid .avatar-opt').forEach(b => b.classList.remove('selected'));
+      const pv = $('#mapAvatarPreview');
+      if (pv) pv.src = selectedMapAvatar;
+      e.target.value = '';
+    };
+  }
+
+  const pinForm = $('#mapPinForm');
+  if (pinForm) {
+    pinForm.onsubmit = e => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target));
+      const pins = load('db_map');
+      const offset = (pins.length % 5) * 14;
+      const pin = {
+        id: uid(),
+        name: (f.name || '').trim(),
+        category: (f.category || '').trim(),
+        avatar: selectedMapAvatar || 'm1',
+        x: draftPinCoords.x || (20 + offset),
+        y: draftPinCoords.y || (30 + (pins.length % 3) * 20),
+        names: [],
+        items: []
+      };
+      pins.push(pin);
+      save('db_map', pins);
+      selectedMapPinId = pin.id;
+      draftPinCoords = { x: Math.min(85, 22 + ((pins.length * 17) % 60)), y: Math.min(82, 24 + ((pins.length * 23) % 52)) };
+      toast(t('toastSaved'));
+      route();
+    };
+  }
+
+  const closeModal = () => { selectedMapPinId = null; route(); };
+  if ($('#closeMapModalBtn')) $('#closeMapModalBtn').onclick = closeModal;
+  if ($('#mapModalOverlay')) {
+    $('#mapModalOverlay').onclick = e => {
+      if (e.target.id === 'mapModalOverlay') closeModal();
+    };
+  }
+
+  const addNameForm = $('#addPinNameForm');
+  if (addNameForm && selectedMapPinId) {
+    addNameForm.onsubmit = e => {
+      e.preventDefault();
+      const val = new FormData(e.target).get('val').trim();
+      if (!val) return;
+      const pins = load('db_map');
+      const pin = pins.find(p => p.id === selectedMapPinId);
+      if (!pin) return;
+      pin.names = pin.names || [];
+      pin.names.push(val);
+      save('db_map', pins);
+      route();
+    };
+  }
+
+  const addItemForm = $('#addPinItemForm');
+  if (addItemForm && selectedMapPinId) {
+    addItemForm.onsubmit = e => {
+      e.preventDefault();
+      const val = new FormData(e.target).get('val').trim();
+      if (!val) return;
+      const pins = load('db_map');
+      const pin = pins.find(p => p.id === selectedMapPinId);
+      if (!pin) return;
+      pin.items = pin.items || [];
+      pin.items.push(val);
+      save('db_map', pins);
+      route();
+    };
+  }
+
+  document.querySelectorAll('[data-delpinname]').forEach(b => {
+    b.onclick = () => {
+      const pins = load('db_map');
+      const pin = pins.find(p => p.id === selectedMapPinId);
+      if (!pin) return;
+      pin.names.splice(Number(b.dataset.delpinname), 1);
+      save('db_map', pins);
+      route();
+    };
+  });
+
+  document.querySelectorAll('[data-delpinitem]').forEach(b => {
+    b.onclick = () => {
+      const pins = load('db_map');
+      const pin = pins.find(p => p.id === selectedMapPinId);
+      if (!pin) return;
+      pin.items.splice(Number(b.dataset.delpinitem), 1);
+      save('db_map', pins);
+      route();
+    };
+  });
+
+  const delPinBtn = $('#delMapPinBtn');
+  if (delPinBtn && selectedMapPinId) {
+    delPinBtn.onclick = () => {
+      if (confirm(t('mapDelPinConfirm'))) {
+        createBackupSnapshot(t('backupPreDelete'));
+        save('db_map', load('db_map').filter(p => p.id !== selectedMapPinId));
+        selectedMapPinId = null;
+        toast(t('toastDeleted'));
         route();
       }
     };
@@ -2000,7 +2801,7 @@ function route() {
   const h = location.hash.slice(1) || 'home';
   const [p, ...rest] = h.split('/');
   const arg = rest.join('/');
-  const open = ['home', 'login', 'view', 'hierarchy', 'profile'];
+  const open = ['home', 'login', 'view', 'hierarchy', 'profile', 'map'];
   let page = p;
   if (!open.includes(p) && !me()) page = 'login';
   if (p === 'profile' && !arg && !me()) page = 'login';
@@ -2016,6 +2817,7 @@ function route() {
     reports,
     tickets: ticketsPage,
     hierarchy: hierarchyPage,
+    map: mapPage,
     admin,
     new: () => reportForm(),
     newHome: () => isAdmin() ? reportForm(null, true) : home(),
@@ -2035,6 +2837,7 @@ function route() {
   if (page === 'reports') bindReportsSearch();
   if (page === 'tickets') bindTickets();
   if (page === 'hierarchy') bindHierarchy();
+  if (page === 'map') bindMap();
   if (page === 'new' || page === 'newHome' || page === 'edit') bindReport();
   if (page === 'admin') bindAdmin();
   bindDeleteButtons();
