@@ -1,6 +1,6 @@
 const $ = s => document.querySelector(s);
 const load = k => JSON.parse(localStorage.getItem(k) || '[]');
-const BACKUP_KEYS = ['users', 'reports', 'db_cases', 'db_tickets', 'db_hierarchy', 'db_ranks', 'db_map', 'db_settings'];
+const BACKUP_KEYS = ['users', 'reports', 'db_cases', 'db_tickets', 'db_hierarchy', 'db_ranks', 'db_map', 'db_settings', 'db_protocol', 'db_funds'];
 const BACKUP_STORAGE_KEY = 'db_backups';
 const MAX_BACKUPS = 12;
 let lastAutoBackupTs = 0;
@@ -122,7 +122,7 @@ const LOGO = 'assets/logo.jpg';
 // ---------- الربط السحابي مع Supabase (مزامنة تلقائية بين الكمبيوتر والجوال) ----------
 const SUPABASE_URL = 'https://yqnwfcctfrtqvmwjpaqs.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_gcnzFLJSzQRrH5QbOoeRSw_1xzaDd9F';
-const CLOUD_KEYS = ['users', 'reports', 'db_cases', 'db_tickets', 'db_hierarchy', 'db_ranks', 'db_map', 'db_settings'];
+const CLOUD_KEYS = ['users', 'reports', 'db_cases', 'db_tickets', 'db_hierarchy', 'db_ranks', 'db_map', 'db_settings', 'db_protocol', 'db_funds'];
 let cloudReady = false;
 const pendingPushes = new Set();
 const lastPushTime = {};
@@ -335,7 +335,18 @@ function bindZoomableImages() {
   });
 }
 
-// ---------- إعدادات الموقع (فتح/إغلاق الخريطة) ----------
+// ---------- إعدادات الموقع (التحكم بإظهار وإخفاء جميع الأقسام من الإدارة) ----------
+const MANAGED_SECTIONS = [
+  { key: 'profile', labelKey: 'navProfile' },
+  { key: 'reports', labelKey: 'navReports' },
+  { key: 'tickets', labelKey: 'navTickets' },
+  { key: 'hierarchy', labelKey: 'hierTitleOnly' },
+  { key: 'map', labelKey: 'navMap' },
+  { key: 'protocol', labelKey: 'protocolTitle' },
+  { key: 'funds', labelKey: 'fundsTitle' },
+  { key: 'workflow', labelKey: 'workflowTitle' }
+];
+
 function getSetting(key, defVal) {
   const list = load('db_settings');
   const found = list.find(x => x.key === key);
@@ -346,7 +357,120 @@ function setSetting(key, value) {
   list.push({ key, value });
   return save('db_settings', list);
 }
-const isMapOpen = () => getSetting('mapOpen', true) !== false;
+function isSectionVisible(secKey) {
+  if (secKey === 'map' && getSetting('mapOpen', null) === false) return false;
+  const hidden = getSetting('hiddenSections', []);
+  return !(Array.isArray(hidden) && hidden.includes(secKey));
+}
+function toggleSectionVisibility(secKey) {
+  let hidden = getSetting('hiddenSections', []);
+  if (!Array.isArray(hidden)) hidden = [];
+  const currentlyVisible = isSectionVisible(secKey);
+  if (currentlyVisible) {
+    if (!hidden.includes(secKey)) hidden.push(secKey);
+    if (secKey === 'map') setSetting('mapOpen', false);
+  } else {
+    hidden = hidden.filter(k => k !== secKey);
+    if (secKey === 'map') setSetting('mapOpen', true);
+  }
+  setSetting('hiddenSections', hidden);
+}
+const isMapOpen = () => isSectionVisible('map');
+
+// ---------- البيانات الافتراضية لقسم detective · protocol ----------
+const DEFAULT_PROTOCOL = [
+  {
+    id: 'sec-1',
+    title: 'أولاً — الهيكل الداخلي والأقسام التخصصية',
+    intro: 'توزّع العمل داخل القسم على ثلاثة مسارات رئيسية لضمان التخصص ورفع كفاءة المتابعة',
+    note: '',
+    numbered: false,
+    items: [
+      { id: 'p1-1', title: 'قسم الجرائم غير المحلولة', body: 'أولًا متابعة القضايا التي لم تُحَل أو لم يُقبض على مرتكبيها، وجمع الأدلة حولها، وإجراء التحقيقات مع المشاركين للوصول إلى الجناة والقبض عليهم', amount: '' },
+      { id: 'p1-2', title: 'قسم تجارة الأسلحة', body: 'البحث والتحرّي عن كل من يقوم ببيع الأسلحة أو توفيرها للمواطنين بطرق غير مشروعة، وضبط المتورطين وإيقاف نشاطهم', amount: '' },
+      { id: 'p1-3', title: 'قسم تجارة المخدرات', body: 'البحث والتحرّي عن كل من يقوم ببيع المخدرات بشتّى أنواعها أو توفيرها بطرق غير مشروعة، والقبض عليهم وإيقاف تجارتهم.', amount: '' }
+    ]
+  },
+  {
+    id: 'sec-2',
+    title: 'ثانيًا — آلية عمل القسم ومسار القضية',
+    intro: '',
+    note: '',
+    numbered: true,
+    items: [
+      { id: 'p2-1', title: 'ورود المعلومة', body: 'تصل المعلومة إلى المحقق عبر بلاغ، أو مخبر، أو مراقبة ميدانية، أو من خلال قضية سابقة أو دليل مرتبط بها.', amount: '' },
+      { id: 'p2-2', title: 'التحقق الأولي والتقييم', body: 'يقيّم المحقق جدّية المعلومة ودرجتها (بسيطة / متوسطة / كبيرة) ومدى ارتباطها بأحد المسارات التخصصية الثلاثة', amount: '' },
+      { id: 'p2-3', title: 'فتح القضية', body: 'تُفتح قضية مستقلة عبر القناة المخصصة #open-new-case مع بيان مصدر المعلومة والمسار الذي قاد إليها، وتُسند إلى القسم التخصصي المعني.', amount: '' },
+      { id: 'p2-4', title: 'التخطيط وأخذ الإذن', body: 'يحدّد المحقق أسلوب العمل (مراقبة، تخفٍّ، تجنيد مخبر)، ويحصل على إذن رئيس القسم مسبقًا في حالات التخفي والتوظّف.', amount: '' },
+      { id: 'p2-5', title: 'التحرّي وجمع الأدلة', body: 'تُجمع الأدلة بالمراقبة والاستجواب والتصوير والتسجيل الصوتي وفق الوسائل المعتمدة في البند السادس.', amount: '' },
+      { id: 'p2-6', title: 'التوثيق المستمر', body: 'تُحدَّث القضية أولًا بأول بكل جديد، وتُدوَّن المصاريف الميدانية في ثريد (مصاريف) داخل القضية.', amount: '' },
+      { id: 'p2-7', title: 'الضبط والقبض', body: 'تُنفَّذ عملية الضبط بعد اكتمال الأدلة الكافية وبالتنسيق مع إدارة القسم، تجنّبًا لكشف التحقيق أو إفشاله.', amount: '' },
+      { id: 'p2-8', title: 'الإحالة والإغلاق', body: 'تُحال القضية مكتملة الأدلة إلى الجهة المختصة، ثم تُغلق، أو تُحوَّل إلى قسم الجرائم غير المحلولة إذا تعذّر الوصول إلى الجاني', amount: '' }
+    ]
+  },
+  {
+    id: 'sec-3',
+    title: 'ثالثًا — بروتوكولات العمل وحالات الخدمة',
+    intro: '',
+    note: '',
+    numbered: false,
+    items: [
+      { id: 'p3-1', title: 'التمييز بين حالتَي (في الخدمة) و(خارج الخدمة)', body: 'عند تفعيل حالة في الخدمة يلتزم المحقق بالاستجابة لجميع البلاغات كأي فرد شرطة. أما عند مباشرة تحقيق خاص أو عمل يتبع القسم فيجب التحوّل إلى حالة خارج الخدمة؛ إذ يُمنع مباشرة الحالات بزي غير رسمي أو بمركبات غير مصرّح بها أثناء التواجد في الخدمة الرسمية.', amount: '' },
+      { id: 'p3-2', title: 'فتح القضايا المستقلة', body: 'يُشترط فتح قضية منفصلة لكل تحقيق يجري العمل عليه، ومشاركة إدارة المكتب بجميع التفاصيل عبر القناة المخصصة لذلك.', amount: '' },
+      { id: 'p3-3', title: 'توثيق مصدر المعلومة', body: 'عند فتح أي تحقيق جديد يجب توضيح كيفية التوصّل إلى المعلومات بشكل منطقي وموثّق، ويُمنع ذكر أسماء جهات أو عصابات دون بيان المسار أو المصدر الذي قاد إلى تلك المعلومة.', amount: '' },
+      { id: 'p3-4', title: 'الحذر والمسؤولية أثناء التحقيقات المفتوحة', body: 'يجب الالتزام بأقصى درجات الحذر وعدم التسرّع؛ إذ يترتّب على الإهمال أو قلّة الحذر المؤدّية لفشل تحقيق جارٍ اتخاذ الإجراءات النظامية بحق المتسبّب.', amount: '' },
+      { id: 'p3-5', title: 'التخفي والمراقبة', body: 'يُسمح للمحقق في حالات المراقبة بالتوظّف في أي مهنة تساعده على التخفي بعد أخذ الإذن من رئيس القسم، على أن يطلب لاحقًا من أصحاب الرتب العليا إعادته إلى وظيفته ورتبته السابقة.', amount: '' },
+      { id: 'p3-6', title: 'توثيق المصاريف وتعويضها', body: 'نظرًا لوجود نفقات ميدانية مرتبطة بالقضايا، يتعيّن على المحقق تدوين جميع المصاريف المستهلكة في ثريد (مصاريف) داخل القضية ليتم تعويضه عنها.', amount: '' }
+    ]
+  },
+  {
+    id: 'sec-4',
+    title: 'رابعًا — تصنيف المعلومات ومكافآت المخبرين',
+    intro: 'تُقسَّم المعلومات الواردة من المخبرين إلى ثلاث درجات، وتُصرف المكافأة بحسب درجتها:',
+    note: '📌 ملاحظة: تُسلَّم المبالغ للمخبر بعد إثبات جدّيته كمخبر، ويجب الحرص على أن تكون المبالغ المسلَّمة منطقية حفاظًا على ميزانية القسم.',
+    numbered: false,
+    items: [
+      { id: 'p4-1', title: 'معلومة بسيطة', body: 'معلومة فائدتها محدودة أو سبق العلم بها، ويُصرف للمواطن مبلغ بسيط لتعزيز الثقة.', amount: '500 – 1,000' },
+      { id: 'p4-2', title: 'معلومة متوسطة', body: 'معلومة جديدة ومفيدة، مثل اسم عضو في عصابة أو آلية تصنيع سلاح.', amount: '2,000 – 3,000' },
+      { id: 'p4-3', title: 'معلومة كبيرة أو خطيرة', body: 'معلومة تخدم القسم بأكمله، مثل شحنة قادمة أو عصابة جديدة أو موقع مهم. يُسلَّم جزء من المبلغ قبل التأكد من المعلومة، ويُستكمل الباقي في حال ثبوت صحتها.', amount: '5,000 – 6,000' }
+    ]
+  }
+];
+
+function getProtocol() {
+  const stored = localStorage.getItem('db_protocol');
+  if (!stored) {
+    save('db_protocol', DEFAULT_PROTOCOL);
+    return JSON.parse(JSON.stringify(DEFAULT_PROTOCOL));
+  }
+  try {
+    const parsed = JSON.parse(stored);
+    return Array.isArray(parsed) && parsed.length ? parsed : JSON.parse(JSON.stringify(DEFAULT_PROTOCOL));
+  } catch {
+    return JSON.parse(JSON.stringify(DEFAULT_PROTOCOL));
+  }
+}
+
+// ---------- البيانات الافتراضية لقسم detective · fund · requests ----------
+const DEFAULT_FUND_TIERS = [
+  { id: 'ft-1', emoji: '🟢', title: 'معلومة بسيطة', range: '$500 – 1,000', desc: 'معلومة فائدتها محدودة أو سبق العلم بها، ويُصرف للمواطن مبلغ بسيط لتعزيز الثقة.' },
+  { id: 'ft-2', emoji: '🟡', title: 'معلومة متوسطة', range: '$2,000 – 3,000', desc: 'معلومة جديدة ومفيدة، مثل اسم عضو في عصابة أو آلية تصنيع سلاح.' },
+  { id: 'ft-3', emoji: '🔴', title: 'معلومة كبيرة أو خطيرة', range: '$5,000 – 6,000', desc: 'معلومة تخدم القسم بأكمله، مثل شحنة قادمة أو عصابة جديدة أو موقع مهم. يُسلَّم جزء من المبلغ قبل التأكد من المعلومة، ويُستكمل الباقي في حال ثبوت صحتها.' }
+];
+
+function getFundTiers() {
+  const stored = localStorage.getItem('db_funds');
+  if (!stored) {
+    save('db_funds', DEFAULT_FUND_TIERS);
+    return JSON.parse(JSON.stringify(DEFAULT_FUND_TIERS));
+  }
+  try {
+    const parsed = JSON.parse(stored);
+    return Array.isArray(parsed) && parsed.length ? parsed : JSON.parse(JSON.stringify(DEFAULT_FUND_TIERS));
+  } catch {
+    return JSON.parse(JSON.stringify(DEFAULT_FUND_TIERS));
+  }
+}
 
 // ---------- التسلسل الإداري والرتب الديناميكية ----------
 const DEFAULT_RANKS = [
@@ -570,15 +694,24 @@ function renderChrome(activePage) {
   };
 
   if (mainGroup) {
-    mainGroup.innerHTML =
-      railLink('home', 'home', 'fa-house', t('navHome')) +
-      (m ? railLink('profile', 'profile', 'fa-user-shield', t('navProfile')) : '') +
-      (m ? railLink('reports', 'reports', 'fa-file-lines', t('navReports')) : '') +
-      (m ? railLink('new', 'new', 'fa-file-circle-plus', t('navNewReport')) : '') +
-      (m ? railLink('tickets', 'tickets', 'fa-ticket', t('navTickets')) : '') +
-      railLink('hierarchy', 'hierarchy', 'fa-sitemap', t('navHierarchy')) +
-      (m && (isMapOpen() || isAdmin()) ? railLink('map', 'map', 'fa-skull-crossbones', t('navMap')) : '') +
-      (m && m.role === 'admin' ? railLink('admin', 'admin', 'fa-gear', t('navAdmin')) : '');
+    if (!m) {
+      // جميع الأقسام مخفية تماماً حتى يسجل الشخص دخوله
+      mainGroup.innerHTML = '';
+    } else {
+      const canSee = k => isAdmin() || isSectionVisible(k);
+      mainGroup.innerHTML =
+        railLink('home', 'home', 'fa-house', t('navHome')) +
+        (canSee('profile') ? railLink('profile', 'profile', 'fa-user-shield', t('navProfile')) : '') +
+        (canSee('reports') ? railLink('reports', 'reports', 'fa-file-lines', t('navReports')) : '') +
+        (canSee('reports') ? railLink('new', 'new', 'fa-file-circle-plus', t('navNewReport')) : '') +
+        (canSee('tickets') ? railLink('tickets', 'tickets', 'fa-ticket', t('navTickets')) : '') +
+        (canSee('hierarchy') ? railLink('hierarchy', 'hierarchy', 'fa-sitemap', t('navHierarchy')) : '') +
+        (canSee('map') ? railLink('map', 'map', 'fa-skull-crossbones', t('navMap')) : '') +
+        (canSee('protocol') ? railLink('protocol', 'protocol', 'fa-book-open', t('navProtocol')) : '') +
+        (canSee('funds') ? railLink('funds', 'funds', 'fa-money-bill-transfer', t('navFunds')) : '') +
+        (canSee('workflow') ? railLink('workflow', 'workflow', 'fa-diagram-project', t('navWorkflow')) : '') +
+        (m.role === 'admin' ? railLink('admin', 'admin', 'fa-gear', t('navAdmin')) : '');
+    }
   }
 
   if (bottomGroup) {
@@ -710,19 +843,19 @@ function home() {
   const m = me();
   const adminMode = isAdmin();
 
+  const canSee = k => adminMode || isSectionVisible(k);
   const actionsHtml = m
     ? `
-      <a class="btn btn-primary" href="#profile"><i class="fa-solid fa-user-shield" aria-hidden="true"></i><span>${t('profileTitle')}</span></a>
-      <a class="btn btn-outline" href="#new"><i class="fa-solid fa-file-circle-plus" aria-hidden="true"></i><span>${t('newReportBtn')}</span></a>
-      <a class="btn btn-outline" href="#tickets"><i class="fa-solid fa-ticket" aria-hidden="true"></i><span>${t('ticketsTitle')}</span></a>
-      <a class="btn btn-outline" href="#hierarchy"><i class="fa-solid fa-sitemap" aria-hidden="true"></i><span>${t('hierarchyTitle')}</span></a>
+      ${canSee('profile') ? `<a class="btn btn-primary" href="#profile"><i class="fa-solid fa-user-shield" aria-hidden="true"></i><span>${t('profileTitle')}</span></a>` : ''}
+      ${canSee('reports') ? `<a class="btn btn-outline" href="#new"><i class="fa-solid fa-file-circle-plus" aria-hidden="true"></i><span>${t('newReportBtn')}</span></a>` : ''}
+      ${canSee('tickets') ? `<a class="btn btn-outline" href="#tickets"><i class="fa-solid fa-ticket" aria-hidden="true"></i><span>${t('ticketsTitle')}</span></a>` : ''}
+      ${canSee('protocol') ? `<a class="btn btn-outline" href="#protocol"><i class="fa-solid fa-book-open" aria-hidden="true"></i><span dir="ltr">${t('protocolTitle')}</span></a>` : ''}
+      ${canSee('funds') ? `<a class="btn btn-outline" href="#funds"><i class="fa-solid fa-money-bill-transfer" aria-hidden="true"></i><span dir="ltr">${t('fundsTitle')}</span></a>` : ''}
+      ${canSee('workflow') ? `<a class="btn btn-outline" href="#workflow"><i class="fa-solid fa-diagram-project" aria-hidden="true"></i><span>${t('workflowTitle')}</span></a>` : ''}
+      ${canSee('hierarchy') ? `<a class="btn btn-outline" href="#hierarchy"><i class="fa-solid fa-sitemap" aria-hidden="true"></i><span>${t('hierTitleOnly')}</span></a>` : ''}
       ${adminMode ? `<a class="btn btn-outline" href="#admin"><i class="fa-solid fa-gear" aria-hidden="true"></i><span>${t('adminTitle')}</span></a>` : ''}
     `
-    : `
-      <a class="btn btn-primary" href="#login"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i><span>${t('navLoginFull')}</span></a>
-      <a class="btn btn-outline" href="#hierarchy"><i class="fa-solid fa-sitemap" aria-hidden="true"></i><span>${t('hierarchyTitle')}</span></a>
-      <a class="btn btn-outline" href="#home" onclick="document.getElementById('homeReportsPanel')?.scrollIntoView({behavior:'smooth'});return false;"><i class="fa-solid fa-folder-open" aria-hidden="true"></i><span>${t('recentInvestigations')}</span></a>
-    `;
+    : `<a class="btn btn-primary" href="#login"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i><span>${t('navLoginFull')}</span></a>`;
 
   return `
   <div class="welcome-stage">
@@ -2346,7 +2479,7 @@ function bindMap() {
   const toggleBtn = $('#toggleMapOpenBtn');
   if (toggleBtn) {
     toggleBtn.onclick = () => {
-      setSetting('mapOpen', !isMapOpen());
+      toggleSectionVisibility('map');
       toast(t('toastSaved'));
       route();
     };
@@ -2685,6 +2818,431 @@ function bindMap() {
       }
     };
   }
+}
+
+// ---------- قسم detective · protocol (قابل للتعديل والإضافة والحذف بالكامل من الإدارة) ----------
+let editingProtoRef = null; // { secId, itemId }
+
+function secVisibilityToggleHtml(secKey) {
+  if (!isAdmin()) return '';
+  const vis = isSectionVisible(secKey);
+  return `
+    <span class="tag ${vis ? 'tag-green' : 'tag-red'}">
+      <i class="fa-solid ${vis ? 'fa-eye' : 'fa-eye-slash'}"></i>
+      ${vis ? t('secVisibleTag') : t('secHiddenTag')}
+    </span>
+    <button type="button" class="btn ${vis ? 'btn-danger' : 'btn-primary'} btn-sm" data-togglesec="${secKey}">
+      <i class="fa-solid ${vis ? 'fa-eye-slash' : 'fa-eye'}"></i>
+      <span>${vis ? t('secHideBtn') : t('secShowBtn')}</span>
+    </button>`;
+}
+
+function protocolPage() {
+  const sections = getProtocol();
+  const adminMode = isAdmin();
+  let editItem = null;
+  if (editingProtoRef) {
+    const sc = sections.find(s => s.id === editingProtoRef.secId);
+    editItem = sc?.items?.find(it => it.id === editingProtoRef.itemId) || null;
+  }
+
+  return `
+  <div class="page-header">
+    <div>
+      <div class="breadcrumbs">
+        <a class="crumb-link" href="#home">${t('navHome')}</a>
+        <span>/</span>
+        <span dir="ltr">${t('protocolTitle')}</span>
+      </div>
+      <h2 class="page-title" dir="ltr">${t('protocolTitle')}</h2>
+    </div>
+    <div class="header-actions">
+      ${secVisibilityToggleHtml('protocol')}
+      ${adminMode ? `<button type="button" id="resetProtoBtn" class="btn btn-outline btn-sm"><i class="fa-solid fa-rotate-left"></i> ${t('protoResetBtn')}</button>` : ''}
+    </div>
+  </div>
+
+  <div class="proto-stack">
+    ${sections.map(sec => `
+      <section class="panel-card">
+        <div class="panel-header">
+          <h3><i class="fa-solid fa-book-open" aria-hidden="true"></i> ${esc(sec.title)}</h3>
+          <span class="panel-tag">${(sec.items || []).length}</span>
+        </div>
+        ${sec.intro ? `<p class="proto-sec-intro">${esc(sec.intro)}</p>` : ''}
+        ${sec.note ? `<div class="proto-note">${esc(sec.note)}</div>` : ''}
+        <div class="proto-list">
+          ${(sec.items || []).map((it, idx) => `
+            <div class="proto-item">
+              <div class="proto-item-main">
+                ${sec.numbered ? `<span class="proto-num">${idx + 1}</span>` : ''}
+                <div style="flex:1;min-width:0;">
+                  <h4>${esc(it.title)}</h4>
+                  <p>${esc(it.body)}</p>
+                  ${it.amount ? `<span class="proto-amount" dir="ltr">${esc(it.amount)}</span>` : ''}
+                </div>
+              </div>
+              ${adminMode ? `
+                <div class="header-actions">
+                  <button type="button" class="btn btn-outline btn-xs" data-editproto="${sec.id}:${it.id}"><i class="fa-solid fa-pen"></i></button>
+                  <button type="button" class="btn btn-danger btn-xs" data-delproto="${sec.id}:${it.id}"><i class="fa-solid fa-trash"></i></button>
+                </div>` : ''}
+            </div>`).join('')}
+        </div>
+      </section>`).join('')}
+
+    ${adminMode ? `
+    <div class="panel-card" id="protoAdminFormCard">
+      <div class="panel-header">
+        <h3><i class="fa-solid fa-pen-to-square"></i> ${editItem ? t('protoEditItemTitle') : t('protoAddItemTitle')}</h3>
+      </div>
+      <form id="protoItemForm" class="styled-form">
+        <div class="form-row-2">
+          <div class="form-group">
+            <label>${t('protoSectionLabel')}</label>
+            <select name="secId" required>
+              ${sections.map(s => `<option value="${esc(s.id)}" ${editingProtoRef && editingProtoRef.secId === s.id ? 'selected' : ''}>${esc(s.title)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>${t('protoItemAmount')}</label>
+            <input type="text" name="amount" dir="ltr" value="${esc(editItem?.amount || '')}" placeholder="500 – 1,000" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>${t('protoItemTitle')}</label>
+          <input type="text" name="title" required value="${esc(editItem?.title || '')}" />
+        </div>
+        <div class="form-group">
+          <label>${t('protoItemBody')}</label>
+          <textarea name="body" required>${esc(editItem?.body || '')}</textarea>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> ${t('save')}</button>
+          ${editItem ? `<button type="button" id="cancelProtoEditBtn" class="btn btn-outline">${t('cancel')}</button>` : ''}
+        </div>
+      </form>
+    </div>` : ''}
+  </div>`;
+}
+
+function bindProtocol() {
+  bindSectionToggleButtons();
+  const pf = $('#protoItemForm');
+  if (pf) {
+    pf.onsubmit = e => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target));
+      const sections = getProtocol();
+      const targetSec = sections.find(s => s.id === f.secId);
+      if (!targetSec) return;
+      targetSec.items = targetSec.items || [];
+      if (editingProtoRef) {
+        const oldSec = sections.find(s => s.id === editingProtoRef.secId);
+        if (oldSec && oldSec.id !== targetSec.id) {
+          oldSec.items = (oldSec.items || []).filter(x => x.id !== editingProtoRef.itemId);
+          targetSec.items.push({ id: editingProtoRef.itemId, title: f.title.trim(), body: f.body.trim(), amount: (f.amount || '').trim() });
+        } else {
+          const it = targetSec.items.find(x => x.id === editingProtoRef.itemId);
+          if (it) Object.assign(it, { title: f.title.trim(), body: f.body.trim(), amount: (f.amount || '').trim() });
+        }
+        editingProtoRef = null;
+      } else {
+        targetSec.items.push({ id: 'p-' + uid(), title: f.title.trim(), body: f.body.trim(), amount: (f.amount || '').trim() });
+      }
+      save('db_protocol', sections);
+      toast(t('toastSaved'));
+      route();
+    };
+  }
+  if ($('#cancelProtoEditBtn')) {
+    $('#cancelProtoEditBtn').onclick = () => { editingProtoRef = null; route(); };
+  }
+  document.querySelectorAll('[data-editproto]').forEach(b => {
+    b.onclick = () => {
+      const [secId, itemId] = b.dataset.editproto.split(':');
+      editingProtoRef = { secId, itemId };
+      route();
+      setTimeout(() => $('#protoAdminFormCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60);
+    };
+  });
+  document.querySelectorAll('[data-delproto]').forEach(b => {
+    b.onclick = () => {
+      if (!confirm(t('del') + '?')) return;
+      const [secId, itemId] = b.dataset.delproto.split(':');
+      const sections = getProtocol();
+      const sc = sections.find(s => s.id === secId);
+      if (sc) sc.items = (sc.items || []).filter(x => x.id !== itemId);
+      save('db_protocol', sections);
+      toast(t('toastDeleted'));
+      route();
+    };
+  });
+  if ($('#resetProtoBtn')) {
+    $('#resetProtoBtn').onclick = () => {
+      if (!confirm(t('protoResetBtn') + '?')) return;
+      save('db_protocol', DEFAULT_PROTOCOL);
+      editingProtoRef = null;
+      toast(t('toastSaved'));
+      route();
+    };
+  }
+}
+
+// ---------- قسم detective · fund · requests (يفتح تذكرة تلقائياً في التذاكر باسم الدرجة) ----------
+let selectedFundTierId = null;
+let editingFundTierId = null;
+
+function fundsPage() {
+  const m = me();
+  const adminMode = isAdmin();
+  const tiers = getFundTiers();
+  const activeTier = selectedFundTierId ? tiers.find(x => x.id === selectedFundTierId) : null;
+  const editTier = editingFundTierId ? tiers.find(x => x.id === editingFundTierId) : null;
+  const openTickets = load('db_tickets').filter(tk => tk.status !== 'closed' && (adminMode || tk.owner === m.u));
+
+  return `
+  <div class="page-header">
+    <div>
+      <div class="breadcrumbs">
+        <a class="crumb-link" href="#home">${t('navHome')}</a>
+        <span>/</span>
+        <span dir="ltr">${t('fundsTitle')}</span>
+      </div>
+      <h2 class="page-title" dir="ltr">${t('fundsTitle')}</h2>
+    </div>
+    <div class="header-actions">
+      ${secVisibilityToggleHtml('funds')}
+    </div>
+  </div>
+
+  <div class="fund-hero">
+    <h3 style="margin:0 0 6px;font-size:1.35rem;color:var(--fg-strong);"><i class="fa-solid fa-money-bill-transfer" style="color:var(--accent-bright);"></i> ${t('fundHeroTitle')}</h3>
+    <p style="margin:0;color:var(--text-secondary);">${t('fundHeroSub')}</p>
+    <div class="fund-steps">
+      <div>${t('fundStep1')}</div>
+      <div>${t('fundStep2')}</div>
+      <div>${t('fundStep3')}</div>
+    </div>
+    <div style="font-size:.86rem;color:var(--accent-bright);font-weight:700;">${t('fundFooterNote')}</div>
+  </div>
+
+  <div class="fund-tiers-grid">
+    ${tiers.map(tier => `
+      <div class="fund-tier-card ${selectedFundTierId === tier.id ? 'selected' : ''}">
+        <div class="fund-tier-head">
+          <span class="fund-tier-title">${esc(tier.emoji || '🟢')} ${esc(tier.title)}</span>
+          <span class="fund-tier-range" dir="ltr">${esc(tier.range)}</span>
+        </div>
+        <p style="margin:0;font-size:.88rem;color:var(--text-secondary);line-height:1.65;flex:1;">${esc(tier.desc)}</p>
+        <div class="header-actions" style="margin-top:8px;">
+          <button type="button" class="btn btn-primary btn-xs" style="flex:1;" data-pickfund="${esc(tier.id)}">
+            <i class="fa-solid fa-ticket"></i> ${t('fundSelectTierBtn')}
+          </button>
+          ${adminMode ? `
+            <button type="button" class="btn btn-outline btn-xs" data-editfund="${esc(tier.id)}"><i class="fa-solid fa-pen"></i></button>
+            <button type="button" class="btn btn-danger btn-xs" data-delfund="${esc(tier.id)}"><i class="fa-solid fa-trash"></i></button>
+          ` : ''}
+        </div>
+      </div>`).join('')}
+  </div>
+
+  ${activeTier ? `
+  <div class="panel-card" id="fundRequestFormCard" style="margin-bottom:20px;">
+    <div class="panel-header">
+      <h3><i class="fa-solid fa-receipt"></i> ${t('fundFormTitle')}: ${esc(activeTier.emoji || '')} ${esc(activeTier.title)} (${esc(activeTier.range)})</h3>
+      <button type="button" id="closeFundReqBtn" class="btn btn-outline btn-xs">${t('cancel')}</button>
+    </div>
+    <form id="fundReqForm" class="styled-form">
+      <div class="form-row-2">
+        <div class="form-group">
+          <label>${t('fundLinkedTicket')}</label>
+          <select name="linkedTicket">
+            <option value="">${t('fundNoOpenTickets')}</option>
+            ${openTickets.map(tk => `<option value="${esc(tk.code + ' — ' + tk.subject)}">${esc(tk.code)} — ${esc(tk.subject)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>${t('fundAmountLabel')}</label>
+          <input type="text" name="amount" dir="ltr" required placeholder="${esc(activeTier.range)}" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label>${t('fundDetailsLabel')}</label>
+        <textarea name="details" required></textarea>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary btn-full">
+          <i class="fa-solid fa-paper-plane"></i> ${t('fundSubmitBtn')}
+        </button>
+      </div>
+    </form>
+  </div>` : ''}
+
+  ${adminMode ? `
+  <div class="panel-card" id="fundAdminCard">
+    <div class="panel-header">
+      <h3><i class="fa-solid fa-sliders"></i> ${t('fundManageTiers')}</h3>
+    </div>
+    <form id="fundTierAdminForm" class="styled-form">
+      <div class="form-row-2">
+        <div class="form-group">
+          <label>${t('protoItemTitle')}</label>
+          <input type="text" name="title" required value="${esc(editTier?.title || '')}" placeholder="معلومة بسيطة" />
+        </div>
+        <div class="form-group">
+          <label>${t('fundRangeLabel')}</label>
+          <input type="text" name="range" dir="ltr" required value="${esc(editTier?.range || '')}" placeholder="$500 – 1,000" />
+        </div>
+      </div>
+      <div class="form-row-2">
+        <div class="form-group">
+          <label>${t('fundEmojiLabel')}</label>
+          <input type="text" name="emoji" value="${esc(editTier?.emoji || '🟢')}" />
+        </div>
+        <div class="form-group">
+          <label>${t('protoItemBody')}</label>
+          <input type="text" name="desc" required value="${esc(editTier?.desc || '')}" />
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> ${t('save')}</button>
+        ${editTier ? `<button type="button" id="cancelFundTierEditBtn" class="btn btn-outline">${t('cancel')}</button>` : ''}
+      </div>
+    </form>
+  </div>` : ''}`;
+}
+
+function bindFunds() {
+  bindSectionToggleButtons();
+  const m = me();
+  document.querySelectorAll('[data-pickfund]').forEach(b => {
+    b.onclick = () => {
+      selectedFundTierId = b.dataset.pickfund;
+      route();
+      setTimeout(() => $('#fundRequestFormCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60);
+    };
+  });
+  if ($('#closeFundReqBtn')) $('#closeFundReqBtn').onclick = () => { selectedFundTierId = null; route(); };
+
+  const frf = $('#fundReqForm');
+  if (frf && selectedFundTierId) {
+    frf.onsubmit = e => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target));
+      const tier = getFundTiers().find(x => x.id === selectedFundTierId);
+      if (!tier) return;
+      const list = load('db_tickets');
+      const code = 'TK-' + String(list.length + 101);
+      const time = nowStr();
+      const recipients = getTicketRecipients();
+      const recStr = recipients[0]?.id || 'Detective Director — Nawaf Nasser';
+      const bodyLines = [
+        `درجة المعلومة: ${tier.emoji || ''} ${tier.title} (${tier.range})`,
+        `المبلغ المصروف: ${f.amount.trim()}`,
+        f.linkedTicket ? `تكت المخبر المرتبط: ${f.linkedTicket}` : '',
+        `تفاصيل الصرف والحساب:\n${f.details.trim()}`
+      ].filter(Boolean).join('\n');
+
+      const tk = {
+        id: uid(),
+        code,
+        owner: m.u,
+        ownerName: m.name,
+        recipient: recStr,
+        subject: tier.title,
+        priority: 'high',
+        status: 'open',
+        ownerVisible: true,
+        createdAt: time,
+        messages: [{ sender: m.name, isAdmin: isAdmin(), time, text: bodyLines, media: [] }],
+        logs: [{ time, actor: m.name, action: t('logOpened'), note: tier.title }]
+      };
+      list.push(tk);
+      save('db_tickets', list);
+      selectedFundTierId = null;
+      selectedTicketId = tk.id;
+      toast(t('fundTicketCreated'));
+      location.hash = '#tickets';
+      route();
+    };
+  }
+
+  const admForm = $('#fundTierAdminForm');
+  if (admForm) {
+    admForm.onsubmit = e => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target));
+      const tiers = getFundTiers();
+      if (editingFundTierId) {
+        const tg = tiers.find(x => x.id === editingFundTierId);
+        if (tg) Object.assign(tg, { emoji: f.emoji.trim(), title: f.title.trim(), range: f.range.trim(), desc: f.desc.trim() });
+        editingFundTierId = null;
+      } else {
+        tiers.push({ id: 'ft-' + uid(), emoji: f.emoji.trim() || '🟢', title: f.title.trim(), range: f.range.trim(), desc: f.desc.trim() });
+      }
+      save('db_funds', tiers);
+      toast(t('toastSaved'));
+      route();
+    };
+  }
+  if ($('#cancelFundTierEditBtn')) $('#cancelFundTierEditBtn').onclick = () => { editingFundTierId = null; route(); };
+  document.querySelectorAll('[data-editfund]').forEach(b => {
+    b.onclick = () => {
+      editingFundTierId = b.dataset.editfund;
+      route();
+      setTimeout(() => $('#fundAdminCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60);
+    };
+  });
+  document.querySelectorAll('[data-delfund]').forEach(b => {
+    b.onclick = () => {
+      if (!confirm(t('del') + '?')) return;
+      save('db_funds', getFundTiers().filter(x => x.id !== b.dataset.delfund));
+      toast(t('toastDeleted'));
+      route();
+    };
+  });
+}
+
+// ---------- قسم آلية عمل قسم التحقيقات (4 صور بالترتيب مع إمكانية التكبير) ----------
+function workflowPage() {
+  const pages = [1, 2, 3, 4];
+  return `
+  <div class="page-header">
+    <div>
+      <div class="breadcrumbs">
+        <a class="crumb-link" href="#home">${t('navHome')}</a>
+        <span>/</span>
+        <span>${t('workflowTitle')}</span>
+      </div>
+      <h2 class="page-title">${t('workflowTitle')}</h2>
+    </div>
+    <div class="header-actions">
+      ${secVisibilityToggleHtml('workflow')}
+    </div>
+  </div>
+  <div class="wf-pages">
+    ${pages.map(num => `
+      <div class="wf-page-card">
+        <div class="item-card-top">
+          <span class="tag">${t('workflowPageLabel')} ${num} / 4</span>
+          <button type="button" class="btn btn-outline btn-xs" data-zoomsrc="assets/workflow/page-${num}.png">
+            <i class="fa-solid fa-magnifying-glass-plus"></i> ${t('lbZoomIn')}
+          </button>
+        </div>
+        <img src="assets/workflow/page-${num}.png" alt="${t('workflowTitle')} ${num}" class="wf-page-img" data-zoomsrc="assets/workflow/page-${num}.png" />
+      </div>`).join('')}
+  </div>`;
+}
+
+function bindSectionToggleButtons() {
+  document.querySelectorAll('[data-togglesec]').forEach(b => {
+    b.onclick = () => {
+      toggleSectionVisibility(b.dataset.togglesec);
+      toast(t('toastSaved'));
+      route();
+    };
+  });
 }
 
 // ---------- تسجيل الدخول ----------
@@ -3032,6 +3590,28 @@ function admin() {
 
   <div class="panel-card" style="margin-top:20px;">
     <div class="panel-header">
+      <h3><i class="fa-solid fa-eye" aria-hidden="true"></i> ${t('secVisTitle')}</h3>
+    </div>
+    <p style="margin:0 0 14px;color:var(--text-secondary);font-size:.9rem;">${t('secVisDesc')}</p>
+    <div class="sec-vis-grid">
+      ${MANAGED_SECTIONS.map(sec => {
+        const vis = isSectionVisible(sec.key);
+        return `
+        <div class="sec-vis-row">
+          <div>
+            <strong>${esc(t(sec.labelKey))}</strong>
+            <div><span class="tag ${vis ? 'tag-green' : 'tag-red'}" style="margin-top:4px;">${vis ? t('secVisibleTag') : t('secHiddenTag')}</span></div>
+          </div>
+          <button type="button" class="btn ${vis ? 'btn-danger' : 'btn-primary'} btn-xs" data-togglesec="${sec.key}">
+            <i class="fa-solid ${vis ? 'fa-eye-slash' : 'fa-eye'}"></i>
+          </button>
+        </div>`;
+      }).join('')}
+    </div>
+  </div>
+
+  <div class="panel-card" style="margin-top:20px;">
+    <div class="panel-header">
       <h3><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> ${t('backupTitle')}</h3>
       <span class="panel-tag">${getBackups().length} / ${MAX_BACKUPS}</span>
     </div>
@@ -3267,6 +3847,7 @@ function bindAdmin() {
   }
   bindAdminActions();
   bindBackupActions();
+  bindSectionToggleButtons();
 }
 
 function bindDeleteButtons() {
@@ -3284,32 +3865,44 @@ function bindDeleteButtons() {
   });
 }
 
-// ---------- التوجيه (Router) ----------
+// ---------- التوجيه (Router — جميع الأقسام للمسجلين فقط + احترام إخفاء الإدارة) ----------
 function route() {
   applyLang();
   const h = location.hash.slice(1) || 'home';
   const [p, ...rest] = h.split('/');
   const arg = rest.join('/');
-  const open = ['home', 'login', 'view', 'hierarchy', 'profile'];
   let page = p;
-  if (!open.includes(p) && !me()) page = 'login';
-  if (p === 'profile' && !arg && !me()) page = 'login';
-  if (p === 'tickets' && !me()) page = 'login';
-  if (p === 'map' && !me()) page = 'login';
-  if (p === 'admin' && !isAdmin()) page = 'home';
+
+  // لا يظهر أي قسم قبل تسجيل الدخول
+  if (!me()) {
+    page = 'login';
+  } else {
+    if (p === 'admin' && !isAdmin()) page = 'home';
+  }
 
   renderChrome(page);
+
+  const sectionHiddenCheck = key => (!isAdmin() && !isSectionVisible(key));
+  const hiddenCard = title => `
+    <div class="panel-card" style="text-align:center;padding:56px 24px;">
+      <i class="fa-solid fa-eye-slash" style="font-size:2.6rem;color:var(--accent-bright);margin-bottom:12px;"></i>
+      <h2 style="margin:0 0 8px;">${esc(title)}</h2>
+      <p style="color:var(--text-secondary);margin:0;">${t('secHiddenMsg')}</p>
+    </div>`;
 
   const pages = {
     home,
     login,
-    profile: () => profilePage(arg),
-    reports,
-    tickets: ticketsPage,
-    hierarchy: hierarchyPage,
-    map: mapPage,
+    profile: () => sectionHiddenCheck('profile') ? hiddenCard(t('profileTitle')) : profilePage(arg),
+    reports: () => sectionHiddenCheck('reports') ? hiddenCard(t('reportsTitle')) : reports(),
+    tickets: () => sectionHiddenCheck('tickets') ? hiddenCard(t('ticketsTitle')) : ticketsPage(),
+    hierarchy: () => sectionHiddenCheck('hierarchy') ? hiddenCard(t('hierTitleOnly')) : hierarchyPage(),
+    map: () => sectionHiddenCheck('map') ? hiddenCard(t('mapTitle')) : mapPage(),
+    protocol: () => sectionHiddenCheck('protocol') ? hiddenCard(t('protocolTitle')) : protocolPage(),
+    funds: () => sectionHiddenCheck('funds') ? hiddenCard(t('fundsTitle')) : fundsPage(),
+    workflow: () => sectionHiddenCheck('workflow') ? hiddenCard(t('workflowTitle')) : workflowPage(),
     admin,
-    new: () => reportForm(),
+    new: () => sectionHiddenCheck('reports') ? hiddenCard(t('reportsTitle')) : reportForm(),
     newHome: () => isAdmin() ? reportForm(null, true) : home(),
     edit: () => {
       const r = load('reports').find(x => x.id === arg);
@@ -3319,15 +3912,18 @@ function route() {
   };
 
   const app = $('#app');
-  app.innerHTML = (pages[page] || home)();
+  app.innerHTML = (pages[page] || (me() ? home : login))();
 
   if (page === 'home') bindHome();
   if (page === 'login') bindLogin();
-  if (page === 'profile') bindProfile(arg);
-  if (page === 'reports') bindReportsSearch();
-  if (page === 'tickets') bindTickets();
-  if (page === 'hierarchy') bindHierarchy();
-  if (page === 'map') bindMap();
+  if (page === 'profile' && !sectionHiddenCheck('profile')) bindProfile(arg);
+  if (page === 'reports' && !sectionHiddenCheck('reports')) bindReportsSearch();
+  if (page === 'tickets' && !sectionHiddenCheck('tickets')) bindTickets();
+  if (page === 'hierarchy' && !sectionHiddenCheck('hierarchy')) bindHierarchy();
+  if (page === 'map' && !sectionHiddenCheck('map')) bindMap();
+  if (page === 'protocol' && !sectionHiddenCheck('protocol')) bindProtocol();
+  if (page === 'funds' && !sectionHiddenCheck('funds')) bindFunds();
+  if (page === 'workflow' && !sectionHiddenCheck('workflow')) bindSectionToggleButtons();
   if (page === 'new' || page === 'newHome' || page === 'edit') bindReport();
   if (page === 'admin') bindAdmin();
   bindDeleteButtons();
