@@ -1,6 +1,6 @@
 const $ = s => document.querySelector(s);
 const load = k => JSON.parse(localStorage.getItem(k) || '[]');
-const BACKUP_KEYS = ['users', 'reports', 'db_cases', 'db_tickets', 'db_hierarchy', 'db_ranks', 'db_map', 'db_settings', 'db_protocol', 'db_funds'];
+const BACKUP_KEYS = ['users', 'reports', 'db_cases', 'db_tickets', 'db_hierarchy', 'db_ranks', 'db_map', 'db_settings', 'db_protocol', 'db_funds', 'db_gang_submissions'];
 const BACKUP_STORAGE_KEY = 'db_backups';
 const MAX_BACKUPS = 12;
 let lastAutoBackupTs = 0;
@@ -122,7 +122,7 @@ const LOGO = 'assets/logo.jpg';
 // ---------- الربط السحابي مع Supabase (مزامنة تلقائية بين الكمبيوتر والجوال) ----------
 const SUPABASE_URL = 'https://yqnwfcctfrtqvmwjpaqs.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_gcnzFLJSzQRrH5QbOoeRSw_1xzaDd9F';
-const CLOUD_KEYS = ['users', 'reports', 'db_cases', 'db_tickets', 'db_hierarchy', 'db_ranks', 'db_map', 'db_settings', 'db_protocol', 'db_funds'];
+const CLOUD_KEYS = ['users', 'reports', 'db_cases', 'db_tickets', 'db_hierarchy', 'db_ranks', 'db_map', 'db_settings', 'db_protocol', 'db_funds', 'db_gang_submissions'];
 let cloudReady = false;
 const pendingPushes = new Set();
 const lastPushTime = {};
@@ -2039,8 +2039,150 @@ let gangCarDraftPhoto = '';
 let gangOutfitDraftPhoto = '';
 let gangBossDraftPhoto = '';
 let gangCoBossDraftPhoto = '';
+let gangSubPhotosDraft = [];
 let editingGangInfo = false;
 let gangPageNum = 0;
+
+function gangSubStatusTag(st) {
+  if (st === 'approved') return `<span class="tag tag-green"><i class="fa-solid fa-check"></i> ${t('gangSubStatusApproved')}</span>`;
+  if (st === 'rejected') return `<span class="tag tag-red"><i class="fa-solid fa-xmark"></i> ${t('gangSubStatusRejected')}</span>`;
+  return `<span class="tag tag-amber"><i class="fa-solid fa-clock"></i> ${t('gangSubStatusPending')}</span>`;
+}
+
+function renderGangSubForm(allGangs, preselectGangId = '') {
+  return `
+  <div class="panel-card" style="margin-top:18px;">
+    <div class="panel-header">
+      <h3><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> ${t('gangSubTitle')}</h3>
+    </div>
+    <form id="gangSubForm" class="styled-form">
+      <div class="form-row-2">
+        <div class="form-group">
+          <label>${t('gangSubTarget')}</label>
+          <select name="targetGangId">
+            <option value="__new__" ${!preselectGangId ? 'selected' : ''}>${t('gangSubNewGang')}</option>
+            ${allGangs.map(g => `<option value="${esc(g.id)}" ${preselectGangId === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>${t('gangSubName')}</label>
+          <input type="text" name="name" required placeholder="${t('gangSubNamePh')}" />
+        </div>
+      </div>
+      <div class="form-row-2">
+        <div class="form-group">
+          <label>${t('gangMemberRole')}</label>
+          <input type="text" name="role" placeholder="${t('gangMemberRolePh')}" />
+        </div>
+        <div class="form-group">
+          <label><i class="fa-solid fa-fingerprint" style="color:var(--accent-bright);"></i> ${t('gangMemberFingerprint')}</label>
+          <input type="text" name="fingerprint" dir="ltr" placeholder="${t('gangMemberFingerprintPh')}" />
+        </div>
+      </div>
+      <div class="form-row-2">
+        <div class="form-group">
+          <label>${t('gangSubCar')}</label>
+          <input type="text" name="car" placeholder="${t('gangSubCarPh')}" />
+        </div>
+        <div class="form-group">
+          <label>${t('gangSubPhotos')}</label>
+          <div class="file-drop">
+            <input type="file" id="gangSubPhotoInput" accept="image/*" multiple />
+            <div class="previews" id="gangSubPhotoPreview">
+              ${gangSubPhotosDraft.map((s, i) => `<div class="pv"><img src="${s}" alt="" /><span class="x" data-rmsubphoto="${i}">×</span></div>`).join('')}
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>${t('gangSubNotes')}</label>
+        <textarea name="notes" style="min-height:75px;"></textarea>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">
+          <i class="fa-solid fa-paper-plane"></i> ${t('gangSubSendBtn')}
+        </button>
+      </div>
+    </form>
+  </div>`;
+}
+
+function renderGangSubAdminPanel(allGangs) {
+  const pending = load('db_gang_submissions').filter(s => s.status === 'pending').reverse();
+  if (!pending.length) return '';
+  return `
+  <div class="panel-card" style="margin-bottom:20px;border-color:rgba(245,158,11,.5);">
+    <div class="panel-header">
+      <h3><i class="fa-solid fa-inbox" aria-hidden="true"></i> ${t('gangSubPendingTitle')}</h3>
+      <span class="panel-tag">${pending.length}</span>
+    </div>
+    <div class="tk-log-list">
+      ${pending.map(sub => {
+        const gObj = allGangs.find(g => g.id === sub.targetGangId);
+        const targetLabel = sub.targetGangId === '__new__' ? t('gangSubNewGang') : (gObj ? gObj.name : sub.targetGangName || '');
+        return `
+        <div class="item-card" style="padding:16px;">
+          <div class="item-card-top">
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              ${gangSubStatusTag(sub.status)}
+              <span class="tag">${esc(targetLabel)}</span>
+              <span class="item-date">${t('gangSubBy')}: <strong>${esc(sub.ownerName)}</strong> • ${esc(sub.createdAt)}</span>
+            </div>
+            <div class="header-actions">
+              <button type="button" class="btn btn-primary btn-xs" data-approvesub="${sub.id}">
+                <i class="fa-solid fa-check"></i> ${t('gangSubApprove')}
+              </button>
+              <button type="button" class="btn btn-danger btn-xs" data-rejectsub="${sub.id}">
+                <i class="fa-solid fa-xmark"></i> ${t('gangSubReject')}
+              </button>
+            </div>
+          </div>
+          <h3 style="margin:6px 0 4px;">${esc(sub.name)}</h3>
+          <div class="tk-log-meta">
+            ${sub.role ? `<span>${esc(sub.role)}</span> • ` : ''}
+            ${sub.fingerprint ? `<span dir="ltr"><i class="fa-solid fa-fingerprint"></i> ${esc(sub.fingerprint)}</span> • ` : ''}
+            ${sub.car ? `<span><i class="fa-solid fa-car"></i> ${esc(sub.car)}</span>` : ''}
+          </div>
+          ${sub.notes ? `<p style="margin:6px 0 0;">${esc(sub.notes)}</p>` : ''}
+          ${(sub.photos || []).length ? `
+            <div class="tk-media-grid">
+              ${sub.photos.map(src => `<img class="tk-media-img" src="${esc(src)}" data-zoomsrc="${esc(src)}" alt="" title="${t('lbClickHint')}" />`).join('')}
+            </div>` : ''}
+        </div>`;
+      }).join('')}
+    </div>
+  </div>`;
+}
+
+function renderMyGangSubmissions(allGangs) {
+  const m = me();
+  const mine = load('db_gang_submissions').filter(s => s.owner === m.u).reverse();
+  if (!mine.length) return '';
+  return `
+  <div class="panel-card" style="margin-top:18px;">
+    <div class="panel-header">
+      <h3><i class="fa-solid fa-list-check"></i> ${t('gangSubMyTitle')}</h3>
+      <span class="panel-tag">${mine.length}</span>
+    </div>
+    <div class="tk-log-list">
+      ${mine.map(sub => {
+        const gObj = allGangs.find(g => g.id === sub.targetGangId);
+        const targetLabel = sub.targetGangId === '__new__' ? t('gangSubNewGang') : (gObj ? gObj.name : sub.targetGangName || '');
+        return `
+        <div class="tk-log-row">
+          <div class="tk-log-main">
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <strong>${esc(sub.name)}</strong>
+              <span class="tag tag-muted">${esc(targetLabel)}</span>
+              ${gangSubStatusTag(sub.status)}
+            </div>
+            <span class="tk-log-meta">${esc(sub.createdAt)} ${sub.notes ? '— ' + esc(sub.notes.slice(0, 80)) : ''}</span>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>
+  </div>`;
+}
 
 function drawGangCircuits() {
   const arena = $('#gangNetworkArena');
@@ -2262,7 +2404,7 @@ function mapPage() {
           <div class="form-actions">
             <button type="submit" class="btn btn-primary btn-sm"><i class="fa-solid fa-plus"></i> ${t('gangAddMemberBtn')}</button>
           </div>
-        </form>` : ''}
+        </form>` : renderGangSubForm(allGangs, gang.id)}
       </div>
 
       ${activeMember ? `
@@ -2388,6 +2530,8 @@ function mapPage() {
       </div>` : ''}
   </div>
 
+  ${adminMode ? renderGangSubAdminPanel(allGangs) : ''}
+
   <div class="gang-board-shell" style="margin-bottom:20px;">
     <div class="gang-board-header">
       <div class="gang-brand">
@@ -2468,7 +2612,7 @@ function mapPage() {
         </button>
       </div>
     </form>
-  </div>` : ''}`;
+  </div>` : (renderGangSubForm(allGangs) + renderMyGangSubmissions(allGangs))}`;
 }
 
 function bindMap() {
@@ -2818,6 +2962,116 @@ function bindMap() {
       }
     };
   }
+
+  // رفع صور وإرسال طلبات العصابات من المحققين + القبول/الرفض من الإدارة
+  const subPhotoInp = $('#gangSubPhotoInput');
+  if (subPhotoInp) {
+    subPhotoInp.onchange = async e => {
+      for (const f of (e.target.files || [])) {
+        gangSubPhotosDraft.push(await readImg(f));
+      }
+      e.target.value = '';
+      route();
+    };
+  }
+  document.querySelectorAll('[data-rmsubphoto]').forEach(x => {
+    x.onclick = () => {
+      gangSubPhotosDraft.splice(Number(x.dataset.rmsubphoto), 1);
+      route();
+    };
+  });
+
+  const subForm = $('#gangSubForm');
+  if (subForm) {
+    subForm.onsubmit = e => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target));
+      const m = me();
+      const allGangs = load('db_map');
+      const targetObj = allGangs.find(g => g.id === f.targetGangId);
+      const list = load('db_gang_submissions');
+      list.push({
+        id: uid(),
+        owner: m.u,
+        ownerName: m.name,
+        targetGangId: f.targetGangId || '__new__',
+        targetGangName: targetObj ? targetObj.name : '',
+        name: (f.name || '').trim(),
+        role: (f.role || '').trim(),
+        fingerprint: (f.fingerprint || '').trim(),
+        car: (f.car || '').trim(),
+        notes: (f.notes || '').trim(),
+        photos: [...gangSubPhotosDraft],
+        status: 'pending',
+        createdAt: nowStr()
+      });
+      gangSubPhotosDraft = [];
+      save('db_gang_submissions', list);
+      toast(t('gangSubSentToast'));
+      route();
+    };
+  }
+
+  document.querySelectorAll('[data-approvesub]').forEach(btn => {
+    btn.onclick = () => {
+      const subs = load('db_gang_submissions');
+      const sub = subs.find(x => x.id === btn.dataset.approvesub);
+      if (!sub) return;
+      const gangs = load('db_map');
+      if (sub.targetGangId === '__new__') {
+        gangs.push({
+          id: uid(),
+          name: sub.name,
+          category: sub.role || '',
+          side: gangs.length % 2 === 0 ? 'right' : 'left',
+          avatar: sub.photos?.[0] || '',
+          boss: '',
+          coBoss: '',
+          outfitText: '',
+          outfitImg: sub.photos?.[1] || '',
+          notes: [sub.notes, sub.car ? `سيارات: ${sub.car}` : ''].filter(Boolean).join('\n'),
+          members: []
+        });
+      } else {
+        const g = gangs.find(x => x.id === sub.targetGangId);
+        if (g) {
+          g.members = normalizeGangMembers(g);
+          const cars = [];
+          if (sub.car) {
+            cars.push({ name: sub.car, plate: '', photo: sub.photos?.[1] || '' });
+          }
+          g.members.push({
+            id: uid(),
+            name: sub.name,
+            role: sub.role || '',
+            fingerprint: sub.fingerprint || '',
+            photo: sub.photos?.[0] || '',
+            cars
+          });
+          if (sub.notes) {
+            g.notes = g.notes ? `${g.notes}\n• ${sub.name}: ${sub.notes}` : `• ${sub.name}: ${sub.notes}`;
+          }
+        }
+      }
+      sub.status = 'approved';
+      save('db_map', gangs);
+      save('db_gang_submissions', subs);
+      toast(t('gangSubApprovedToast'));
+      route();
+    };
+  });
+
+  document.querySelectorAll('[data-rejectsub]').forEach(btn => {
+    btn.onclick = () => {
+      const subs = load('db_gang_submissions');
+      const sub = subs.find(x => x.id === btn.dataset.rejectsub);
+      if (!sub) return;
+      sub.status = 'rejected';
+      save('db_gang_submissions', subs);
+      toast(t('gangSubRejectedToast'));
+      route();
+    };
+  });
 }
 
 // ---------- قسم detective · protocol (قابل للتعديل والإضافة والحذف بالكامل من الإدارة) ----------
