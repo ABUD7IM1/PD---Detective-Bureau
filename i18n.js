@@ -156,8 +156,7 @@ const I18N = {
     fundManageTiers: 'إدارة درجات التعويض (إضافة / تعديل / حذف)',
     fundEmojiLabel: 'الرمز (مثال: 🟢 🟡 🔴)',
     fundRangeLabel: 'نطاق المبلغ (مثال: $500 – 1,000)',
-    fundTicketCreated: 'تم فتح تذكرة التعويض تلقائياً في قسم التذاكر'
-  },
+    fundTicketCreated: 'تم فتح تذكرة التعويض تلقائياً في قسم التذاكر',
     ticketViewLogs: 'سجل لوقات هذه التذكرة',
     ticketLogsArchive: 'أرشيف لوقات التذاكر الكامل',
     ticketLogsSearchPh: 'ابحث برقم التذكرة أو الاسم أو الإجراء...',
@@ -482,8 +481,7 @@ const I18N = {
     fundManageTiers: 'Manage Fund Tiers (Add / Edit / Delete)',
     fundEmojiLabel: 'Icon (e.g. 🟢 🟡 🔴)',
     fundRangeLabel: 'Amount Range (e.g. $500 – 1,000)',
-    fundTicketCreated: 'Fund request ticket created automatically in Tickets'
-  }
+    fundTicketCreated: 'Fund request ticket created automatically in Tickets',
     ticketViewLogs: 'Ticket Activity Logs',
     ticketLogsArchive: 'Full Ticket Logs Archive',
     ticketLogsSearchPh: 'Search by ticket ID, user, or action...',
