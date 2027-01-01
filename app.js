@@ -1,6 +1,6 @@
 const $ = s => document.querySelector(s);
 const load = k => JSON.parse(localStorage.getItem(k) || '[]');
-const BACKUP_KEYS = ['users', 'reports', 'db_cases', 'db_tickets', 'db_hierarchy', 'db_ranks', 'db_map', 'db_settings', 'db_protocol', 'db_funds', 'db_gang_submissions'];
+const BACKUP_KEYS = ['users', 'reports', 'db_cases', 'db_tickets', 'db_hierarchy', 'db_ranks', 'db_map', 'db_settings', 'db_protocol', 'db_funds', 'db_gang_submissions', 'db_wanted', 'db_informants', 'db_warrants', 'db_surveillance'];
 const BACKUP_STORAGE_KEY = 'db_backups';
 const MAX_BACKUPS = 12;
 let lastAutoBackupTs = 0;
@@ -122,7 +122,7 @@ const LOGO = 'assets/logo.jpg';
 // ---------- الربط السحابي مع Supabase (مزامنة تلقائية بين الكمبيوتر والجوال) ----------
 const SUPABASE_URL = 'https://yqnwfcctfrtqvmwjpaqs.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_gcnzFLJSzQRrH5QbOoeRSw_1xzaDd9F';
-const CLOUD_KEYS = ['users', 'reports', 'db_cases', 'db_tickets', 'db_hierarchy', 'db_ranks', 'db_map', 'db_settings', 'db_protocol', 'db_funds', 'db_gang_submissions'];
+const CLOUD_KEYS = ['users', 'reports', 'db_cases', 'db_tickets', 'db_hierarchy', 'db_ranks', 'db_map', 'db_settings', 'db_protocol', 'db_funds', 'db_gang_submissions', 'db_wanted', 'db_informants', 'db_warrants', 'db_surveillance'];
 let cloudReady = false;
 const pendingPushes = new Set();
 const lastPushTime = {};
@@ -342,6 +342,10 @@ const MANAGED_SECTIONS = [
   { key: 'tickets', labelKey: 'navTickets' },
   { key: 'hierarchy', labelKey: 'hierTitleOnly' },
   { key: 'map', labelKey: 'navMap' },
+  { key: 'wanted', labelKey: 'navWanted' },
+  { key: 'informants', labelKey: 'navInformants' },
+  { key: 'warrants', labelKey: 'navWarrants' },
+  { key: 'surveillance', labelKey: 'navSurveillance' },
   { key: 'protocol', labelKey: 'protocolTitle' },
   { key: 'funds', labelKey: 'fundsTitle' },
   { key: 'workflow', labelKey: 'workflowTitle' }
@@ -683,15 +687,22 @@ function renderChrome(activePage) {
   const bottomGroup = $('#railBottomGroup');
   const authArea = $('#topbarAuthArea');
 
-  const railLink = (hash, pageKey, icon, label) => {
+  const railLink = (hash, pageKey, icon, label, badgeCount = 0) => {
     const isActive = activePage === pageKey ||
       (pageKey === 'reports' && (activePage === 'new' || activePage === 'edit' || activePage === 'view')) ||
       (pageKey === 'tickets' && activePage === 'ticket');
     return `<a href="#${hash}" class="rail-btn ${isActive ? 'active' : ''}" data-p="${pageKey}">
       <span><i class="fa-solid ${icon}" aria-hidden="true"></i></span>
       <em>${label}</em>
+      ${badgeCount > 0 ? `<span class="rail-badge">${badgeCount > 99 ? '99+' : badgeCount}</span>` : ''}
     </a>`;
   };
+
+  const gsBtn = $('#globalSearchTrigger');
+  if (gsBtn) {
+    gsBtn.style.display = m ? 'inline-flex' : 'none';
+    gsBtn.onclick = openGlobalSearch;
+  }
 
   if (mainGroup) {
     if (!m) {
@@ -699,14 +710,21 @@ function renderChrome(activePage) {
       mainGroup.innerHTML = '';
     } else {
       const canSee = k => isAdmin() || isSectionVisible(k);
+      const openTicketsCount = load('db_tickets').filter(tk => tk.status !== 'closed' && (isAdmin() || (tk.owner === m.u && tk.ownerVisible !== false))).length;
+      const pendingGangSubs = isAdmin() ? load('db_gang_submissions').filter(s => s.status === 'pending').length : 0;
+      const activeWantedCount = load('db_wanted').filter(w => w.status !== 'captured').length;
       mainGroup.innerHTML =
         railLink('home', 'home', 'fa-house', t('navHome')) +
         (canSee('profile') ? railLink('profile', 'profile', 'fa-user-shield', t('navProfile')) : '') +
         (canSee('reports') ? railLink('reports', 'reports', 'fa-file-lines', t('navReports')) : '') +
         (canSee('reports') ? railLink('new', 'new', 'fa-file-circle-plus', t('navNewReport')) : '') +
-        (canSee('tickets') ? railLink('tickets', 'tickets', 'fa-ticket', t('navTickets')) : '') +
+        (canSee('tickets') ? railLink('tickets', 'tickets', 'fa-ticket', t('navTickets'), openTicketsCount) : '') +
         (canSee('hierarchy') ? railLink('hierarchy', 'hierarchy', 'fa-sitemap', t('navHierarchy')) : '') +
-        (canSee('map') ? railLink('map', 'map', 'fa-skull-crossbones', t('navMap')) : '') +
+        (canSee('map') ? railLink('map', 'map', 'fa-skull-crossbones', t('navMap'), pendingGangSubs) : '') +
+        (canSee('wanted') ? railLink('wanted', 'wanted', 'fa-bullhorn', t('navWanted'), activeWantedCount) : '') +
+        (canSee('informants') ? railLink('informants', 'informants', 'fa-user-secret', t('navInformants')) : '') +
+        (canSee('warrants') ? railLink('warrants', 'warrants', 'fa-gavel', t('navWarrants')) : '') +
+        (canSee('surveillance') ? railLink('surveillance', 'surveillance', 'fa-binoculars', t('navSurveillance')) : '') +
         (canSee('protocol') ? railLink('protocol', 'protocol', 'fa-book-open', t('navProtocol')) : '') +
         (canSee('funds') ? railLink('funds', 'funds', 'fa-money-bill-transfer', t('navFunds')) : '') +
         (canSee('workflow') ? railLink('workflow', 'workflow', 'fa-diagram-project', t('navWorkflow')) : '') +
@@ -2266,6 +2284,9 @@ function mapPage() {
           </div>
 
           <div class="header-actions">
+            <button type="button" id="gangCopyDiscordBtn" class="btn btn-discord btn-xs">
+              <i class="fa-brands fa-discord"></i> ${t('copyDiscordBtn')}
+            </button>
             <button type="button" id="gangBackBtn" class="btn btn-outline btn-sm">
               <i class="fa-solid fa-arrow-right"></i> ${t('gangBack')}
             </button>
@@ -2644,6 +2665,25 @@ function bindMap() {
       route();
     };
   });
+
+  if ($('#gangCopyDiscordBtn') && selectedMapPinId) {
+    $('#gangCopyDiscordBtn').onclick = () => {
+      const g = load('db_map').find(p => p.id === selectedMapPinId);
+      if (!g) return;
+      const mbs = normalizeGangMembers(g);
+      const txt = [
+        `**📁 ملف عصابة — ${g.name}**`,
+        g.category ? `**الموقع:** ${g.category}` : '',
+        g.boss ? `**البوس (Boss):** ${g.boss}` : '',
+        g.coBoss ? `**الكو بوس (Co-Boss):** ${g.coBoss}` : '',
+        g.outfitText ? `**الملابس:** ${g.outfitText}` : '',
+        g.notes ? `**ملاحظات:** ${g.notes}` : '',
+        `**الأعضاء (${mbs.length}):**`,
+        ...mbs.map(mb => `• ${mb.name}${mb.role ? ` (${mb.role})` : ''}${mb.fingerprint ? ` — بصمة: \`${mb.fingerprint}\`` : ''}${(mb.cars || []).length ? ` — سيارات: ${mb.cars.map(c => c.name + (c.plate ? ' [' + c.plate + ']' : '')).join('، ')}` : ''}`)
+      ].filter(Boolean).join('\n');
+      copyForDiscord(txt);
+    };
+  }
 
   if ($('#gangBackBtn')) {
     $('#gangBackBtn').onclick = () => {
@@ -3499,6 +3539,826 @@ function bindSectionToggleButtons() {
   });
 }
 
+// ---------- زر نسخ منسق لديسكورد + البحث الشامل الفوري (Ctrl + K) ----------
+function copyForDiscord(text) {
+  navigator.clipboard?.writeText(text).catch(() => {});
+  toast(t('copiedDiscordToast'));
+}
+
+function openGlobalSearch() {
+  const m = me();
+  if (!m) return;
+  const old = $('#globalSearchOverlay');
+  if (old) old.remove();
+  const el = document.createElement('div');
+  el.id = 'globalSearchOverlay';
+  el.className = 'gsearch-overlay';
+  el.innerHTML = `
+    <div class="gsearch-box">
+      <div class="gsearch-input-row">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input type="search" id="gsearchInput" class="gsearch-input" placeholder="${t('gsearchPh')}" autocomplete="off" />
+        <button type="button" id="gsearchCloseBtn" class="btn btn-outline btn-xs">ESC</button>
+      </div>
+      <div class="gsearch-results" id="gsearchResults">
+        <div style="text-align:center;padding:24px;color:var(--text-muted);font-size:.88rem;">${t('gsearchEmpty')}</div>
+      </div>
+    </div>`;
+  document.body.appendChild(el);
+  const inp = el.querySelector('#gsearchInput');
+  const resBox = el.querySelector('#gsearchResults');
+  const close = () => el.remove();
+  el.querySelector('#gsearchCloseBtn').onclick = close;
+  el.onclick = e => { if (e.target.id === 'globalSearchOverlay') close(); };
+  inp.focus();
+
+  inp.oninput = () => {
+    const q = inp.value.trim().toLowerCase();
+    if (!q) {
+      resBox.innerHTML = `<div style="text-align:center;padding:24px;color:var(--text-muted);font-size:.88rem;">${t('gsearchEmpty')}</div>`;
+      return;
+    }
+    const hits = [];
+    const canSee = k => isAdmin() || isSectionVisible(k);
+
+    if (canSee('map')) {
+      load('db_map').forEach(g => {
+        if ((g.name || '').toLowerCase().includes(q) || (g.boss || '').toLowerCase().includes(q) || (g.coBoss || '').toLowerCase().includes(q) || (g.category || '').toLowerCase().includes(q)) {
+          hits.push({ badge: t('navMap'), title: g.name, sub: g.category || g.boss || '', go: () => { selectedMapPinId = g.id; selectedGangMemberId = null; location.hash = '#map'; route(); } });
+        }
+        normalizeGangMembers(g).forEach(mb => {
+          const carMatch = (mb.cars || []).find(c => (c.name || '').toLowerCase().includes(q) || (c.plate || '').toLowerCase().includes(q));
+          if ((mb.name || '').toLowerCase().includes(q) || (mb.fingerprint || '').toLowerCase().includes(q) || carMatch) {
+            hits.push({
+              badge: g.name,
+              title: mb.name + (mb.fingerprint ? ` (${mb.fingerprint})` : ''),
+              sub: carMatch ? `🚗 ${carMatch.name} ${carMatch.plate || ''}` : (mb.role || t('navMap')),
+              go: () => { selectedMapPinId = g.id; selectedGangMemberId = mb.id; location.hash = '#map'; route(); }
+            });
+          }
+        });
+      });
+    }
+
+    if (canSee('wanted')) {
+      load('db_wanted').forEach(w => {
+        if ((w.name || '').toLowerCase().includes(q) || (w.gang || '').toLowerCase().includes(q) || (w.vehicle || '').toLowerCase().includes(q) || (w.reason || '').toLowerCase().includes(q)) {
+          hits.push({ badge: t('navWanted'), title: w.name, sub: `${w.vehicle || ''} ${w.reason || ''}`.trim(), go: () => { location.hash = '#wanted'; route(); } });
+        }
+      });
+    }
+
+    if (canSee('reports')) {
+      load('reports').filter(r => r.featured || ownsReport(r, m)).forEach(r => {
+        if ((r.type || '').toLowerCase().includes(q) || (r.investigator || '').toLowerCase().includes(q) || (r.people || '').toLowerCase().includes(q) || (r.details || '').toLowerCase().includes(q)) {
+          hits.push({ badge: t('navReports'), title: `${r.type} — ${r.investigator}`, sub: (r.details || '').slice(0, 70), go: () => { location.hash = '#view/' + r.id; route(); } });
+        }
+      });
+    }
+
+    if (canSee('informants')) {
+      load('db_informants').filter(inf => isAdmin() || inf.owner === m.u).forEach(inf => {
+        if ((inf.code || '').toLowerCase().includes(q) || (inf.notes || '').toLowerCase().includes(q)) {
+          hits.push({ badge: t('navInformants'), title: inf.code, sub: (inf.notes || '').slice(0, 70), go: () => { location.hash = '#informants'; route(); } });
+        }
+      });
+    }
+
+    if (canSee('warrants')) {
+      load('db_warrants').forEach(w => {
+        if ((w.suspect || '').toLowerCase().includes(q) || (w.charges || '').toLowerCase().includes(q) || (w.location || '').toLowerCase().includes(q)) {
+          hits.push({ badge: t('navWarrants'), title: w.suspect, sub: w.charges || '', go: () => { location.hash = '#warrants'; route(); } });
+        }
+      });
+    }
+
+    if (canSee('surveillance')) {
+      load('db_surveillance').filter(s => isAdmin() || s.owner === m.u).forEach(s => {
+        if ((s.location || '').toLowerCase().includes(q) || (s.target || '').toLowerCase().includes(q) || (s.plate || '').toLowerCase().includes(q) || (s.notes || '').toLowerCase().includes(q)) {
+          hits.push({ badge: t('navSurveillance'), title: `${s.target || s.location} ${s.plate ? '(' + s.plate + ')' : ''}`, sub: (s.notes || '').slice(0, 70), go: () => { location.hash = '#surveillance'; route(); } });
+        }
+      });
+    }
+
+    if (!hits.length) {
+      resBox.innerHTML = `<div style="text-align:center;padding:24px;color:var(--text-muted);font-size:.88rem;">${t('gsearchNoMatch')}</div>`;
+      return;
+    }
+    resBox.innerHTML = hits.slice(0, 25).map((h, i) => `
+      <button type="button" class="gsearch-hit" data-gshit="${i}">
+        <div style="min-width:0;">
+          <strong>${esc(h.title)}</strong>
+          ${h.sub ? `<small>${esc(h.sub)}</small>` : ''}
+        </div>
+        <span class="tag">${esc(h.badge)}</span>
+      </button>`).join('');
+    resBox.querySelectorAll('[data-gshit]').forEach(btn => {
+      btn.onclick = () => {
+        const hit = hits[Number(btn.dataset.gshit)];
+        close();
+        if (hit) hit.go();
+      };
+    });
+  };
+}
+
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    if (me()) { e.preventDefault(); openGlobalSearch(); }
+  } else if (e.key === 'Escape') {
+    $('#globalSearchOverlay')?.remove();
+    $('#imgLightbox')?.remove();
+  }
+});
+
+// ---------- قسم قائمة المطلوبين (Most Wanted / BOLO) ----------
+let editingWantedId = null;
+let wantedDraftPhoto = '';
+let wantedFilter = 'active';
+
+function wantedPage() {
+  const list = load('db_wanted');
+  const editObj = editingWantedId ? list.find(x => x.id === editingWantedId) : null;
+  const filtered = list.slice().reverse().filter(w =>
+    wantedFilter === 'all' ? true : (wantedFilter === 'captured' ? w.status === 'captured' : w.status !== 'captured')
+  );
+
+  const threatBadge = th => {
+    if (th === 'extreme') return `<span class="tag tag-red"><i class="fa-solid fa-triangle-exclamation"></i> ${t('threatExtreme')}</span>`;
+    if (th === 'high') return `<span class="tag tag-amber">${t('threatHigh')}</span>`;
+    return `<span class="tag">${t('threatLow')}</span>`;
+  };
+
+  return `
+  <div class="page-header">
+    <div>
+      <div class="breadcrumbs"><a class="crumb-link" href="#home">${t('navHome')}</a><span>/</span><span>${t('navWanted')}</span></div>
+      <h2 class="page-title">${t('wantedTitle')}</h2>
+    </div>
+    <div class="header-actions">${secVisibilityToggleHtml('wanted')}</div>
+  </div>
+
+  <div class="workspace-grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);">
+    <div class="panel-card" id="wantedFormCard">
+      <div class="panel-header">
+        <h3><i class="fa-solid fa-bullhorn"></i> ${editObj ? t('wantedEditTitle') : t('wantedAddTitle')}</h3>
+      </div>
+      <form id="wantedForm" class="styled-form">
+        <div class="form-row-2">
+          <div class="form-group">
+            <label>${t('wantedName')}</label>
+            <input type="text" name="name" required value="${esc(editObj?.name || '')}" />
+          </div>
+          <div class="form-group">
+            <label>${t('wantedThreat')}</label>
+            <select name="threat">
+              <option value="low" ${editObj?.threat === 'low' ? 'selected' : ''}>${t('threatLow')}</option>
+              <option value="high" ${(!editObj || editObj.threat === 'high') ? 'selected' : ''}>${t('threatHigh')}</option>
+              <option value="extreme" ${editObj?.threat === 'extreme' ? 'selected' : ''}>${t('threatExtreme')}</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label>${t('wantedGang')}</label>
+            <input type="text" name="gang" value="${esc(editObj?.gang || '')}" />
+          </div>
+          <div class="form-group">
+            <label>${t('wantedVehicle')}</label>
+            <input type="text" name="vehicle" value="${esc(editObj?.vehicle || '')}" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>${t('wantedReason')}</label>
+          <textarea name="reason" required style="min-height:80px;">${esc(editObj?.reason || '')}</textarea>
+        </div>
+        <div class="form-group">
+          <label>${t('wantedPhoto')}</label>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <label class="btn btn-outline btn-xs" for="wantedPhotoFile" style="cursor:pointer;">
+              <i class="fa-solid fa-camera"></i> ${t('hierUploadAvatar')}
+              <input type="file" id="wantedPhotoFile" accept="image/*" hidden />
+            </label>
+            ${(wantedDraftPhoto || editObj?.photo) ? `<img src="${esc(wantedDraftPhoto || editObj.photo)}" alt="" style="width:46px;height:46px;border-radius:10px;object-fit:cover;border:2px solid var(--accent);" />` : ''}
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> ${t('save')}</button>
+          ${editObj ? `<button type="button" id="cancelWantedEditBtn" class="btn btn-outline">${t('cancel')}</button>` : ''}
+        </div>
+      </form>
+    </div>
+
+    <div class="panel-card">
+      <div class="panel-header">
+        <h3><i class="fa-solid fa-crosshairs"></i> ${t('navWanted')} (${filtered.length})</h3>
+        <div class="header-actions">
+          <button type="button" class="btn ${wantedFilter === 'active' ? 'btn-primary' : 'btn-outline'} btn-xs" data-wfilter="active">${t('wantedStatusActive')}</button>
+          <button type="button" class="btn ${wantedFilter === 'captured' ? 'btn-primary' : 'btn-outline'} btn-xs" data-wfilter="captured">${t('wantedStatusCaptured')}</button>
+          <button type="button" class="btn ${wantedFilter === 'all' ? 'btn-primary' : 'btn-outline'} btn-xs" data-wfilter="all">${t('allStatuses')}</button>
+        </div>
+      </div>
+      ${filtered.length
+        ? `<div class="cards-grid">${filtered.map(w => `
+            <div class="wanted-card ${w.threat === 'extreme' ? 'is-extreme' : ''} ${w.status === 'captured' ? 'is-captured' : ''}">
+              <div class="item-card-top">
+                ${threatBadge(w.threat)}
+                <span class="tag ${w.status === 'captured' ? 'tag-green' : 'tag-red'}">${w.status === 'captured' ? t('wantedStatusCaptured') : t('wantedStatusActive')}</span>
+              </div>
+              <div class="wanted-head">
+                ${w.photo ? `<img src="${esc(w.photo)}" alt="${esc(w.name)}" class="wanted-avatar zoomable-img" data-zoomsrc="${esc(w.photo)}" />` : `<div class="wanted-avatar" style="display:grid;place-items:center;font-size:1.6rem;color:var(--text-muted);"><i class="fa-solid fa-user-secret"></i></div>`}
+                <div style="min-width:0;">
+                  <h3 style="margin:0;font-size:1.1rem;color:var(--fg-strong);">${esc(w.name)}</h3>
+                  ${w.gang ? `<div style="font-size:.8rem;color:var(--accent-bright);font-weight:700;">${esc(w.gang)}</div>` : ''}
+                  ${w.vehicle ? `<div style="font-size:.78rem;color:var(--text-muted);"><i class="fa-solid fa-car"></i> ${esc(w.vehicle)}</div>` : ''}
+                </div>
+              </div>
+              <p style="margin:0;font-size:.88rem;color:var(--text-secondary);white-space:pre-wrap;">${esc(w.reason)}</p>
+              <div class="item-actions">
+                <button type="button" class="btn btn-discord btn-xs" data-copywanted="${w.id}"><i class="fa-brands fa-discord"></i></button>
+                <button type="button" class="btn btn-primary btn-xs" data-togglewanted="${w.id}">
+                  <i class="fa-solid ${w.status === 'captured' ? 'fa-rotate-left' : 'fa-handcuffs'}"></i>
+                  <span>${w.status === 'captured' ? t('wantedReopen') : t('wantedMarkCaptured')}</span>
+                </button>
+                ${canEdit(w) ? `
+                  <button type="button" class="btn btn-outline btn-xs" data-editwanted="${w.id}"><i class="fa-solid fa-pen"></i></button>
+                  <button type="button" class="btn btn-danger btn-xs" data-delwanted="${w.id}"><i class="fa-solid fa-trash"></i></button>
+                ` : ''}
+              </div>
+            </div>`).join('')}</div>`
+        : `<div class="empty-state"><i class="fa-solid fa-bullhorn"></i><span>${t('wantedEmpty')}</span></div>`}
+    </div>
+  </div>`;
+}
+
+function bindWanted() {
+  bindSectionToggleButtons();
+  document.querySelectorAll('[data-wfilter]').forEach(b => {
+    b.onclick = () => { wantedFilter = b.dataset.wfilter; route(); };
+  });
+  const pf = $('#wantedPhotoFile');
+  if (pf) {
+    pf.onchange = async e => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      wantedDraftPhoto = await readImg(f);
+      e.target.value = '';
+      route();
+    };
+  }
+  const wf = $('#wantedForm');
+  if (wf) {
+    wf.onsubmit = e => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target));
+      const list = load('db_wanted');
+      if (editingWantedId) {
+        const tg = list.find(x => x.id === editingWantedId);
+        if (tg) Object.assign(tg, f, wantedDraftPhoto ? { photo: wantedDraftPhoto } : {});
+        editingWantedId = null;
+      } else {
+        list.push({ id: uid(), owner: me().u, ownerName: me().name, status: 'active', date: nowStr(), photo: wantedDraftPhoto || '', ...f });
+      }
+      wantedDraftPhoto = '';
+      save('db_wanted', list);
+      toast(t('toastSaved'));
+      route();
+    };
+  }
+  if ($('#cancelWantedEditBtn')) $('#cancelWantedEditBtn').onclick = () => { editingWantedId = null; wantedDraftPhoto = ''; route(); };
+  document.querySelectorAll('[data-editwanted]').forEach(b => {
+    b.onclick = () => { editingWantedId = b.dataset.editwanted; wantedDraftPhoto = ''; route(); setTimeout(() => $('#wantedFormCard')?.scrollIntoView({ behavior: 'smooth' }), 60); };
+  });
+  document.querySelectorAll('[data-togglewanted]').forEach(b => {
+    b.onclick = () => {
+      const list = load('db_wanted');
+      const tg = list.find(x => x.id === b.dataset.togglewanted);
+      if (tg) { tg.status = tg.status === 'captured' ? 'active' : 'captured'; save('db_wanted', list); toast(t('toastSaved')); route(); }
+    };
+  });
+  document.querySelectorAll('[data-delwanted]').forEach(b => {
+    b.onclick = () => {
+      if (!confirm(t('del') + '?')) return;
+      createBackupSnapshot(t('backupPreDelete'));
+      save('db_wanted', load('db_wanted').filter(x => x.id !== b.dataset.delwanted));
+      toast(t('toastDeleted'));
+      route();
+    };
+  });
+  document.querySelectorAll('[data-copywanted]').forEach(b => {
+    b.onclick = () => {
+      const w = load('db_wanted').find(x => x.id === b.dataset.copywanted);
+      if (!w) return;
+      copyForDiscord([
+        `**🚨 BOLO / مطلوب للعدالة — ${w.name}**`,
+        `**الحالة:** ${w.status === 'captured' ? 'تم القبض ✅' : 'مطلوب حالياً 🔴'}`,
+        w.gang ? `**العصابة:** ${w.gang}` : '',
+        w.vehicle ? `**السيارة واللوحة:** ${w.vehicle}` : '',
+        `**التهمة:** ${w.reason}`
+      ].filter(Boolean).join('\n'));
+    };
+  });
+}
+
+// ---------- قسم سجل المخبرين (Informants Registry) ----------
+let editingInfId = null;
+
+function informantsPage() {
+  const m = me();
+  const list = load('db_informants').filter(x => isAdmin() || x.owner === m.u);
+  const editObj = editingInfId ? list.find(x => x.id === editingInfId) : null;
+  const specLabel = sp => ({ gangs: t('infSpecGangs'), weapons: t('infSpecWeapons'), drugs: t('infSpecDrugs') }[sp] || t('infSpecGeneral'));
+
+  return `
+  <div class="page-header">
+    <div>
+      <div class="breadcrumbs"><a class="crumb-link" href="#home">${t('navHome')}</a><span>/</span><span>${t('navInformants')}</span></div>
+      <h2 class="page-title">${t('informantsTitle')}</h2>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-outline btn-sm" href="#funds"><i class="fa-solid fa-money-bill-transfer"></i> <span dir="ltr">${t('fundsTitle')}</span></a>
+      ${secVisibilityToggleHtml('informants')}
+    </div>
+  </div>
+
+  <div class="workspace-grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);">
+    <div class="panel-card" id="infFormCard">
+      <div class="panel-header">
+        <h3><i class="fa-solid fa-user-secret"></i> ${editObj ? t('infEditTitle') : t('infAddTitle')}</h3>
+      </div>
+      <form id="infForm" class="styled-form">
+        <div class="form-row-2">
+          <div class="form-group">
+            <label>${t('infCode')}</label>
+            <input type="text" name="code" required value="${esc(editObj?.code || '')}" placeholder="${t('infCodePh')}" />
+          </div>
+          <div class="form-group">
+            <label>${t('infSpec')}</label>
+            <select name="spec">
+              <option value="gangs" ${editObj?.spec === 'gangs' ? 'selected' : ''}>${t('infSpecGangs')}</option>
+              <option value="weapons" ${editObj?.spec === 'weapons' ? 'selected' : ''}>${t('infSpecWeapons')}</option>
+              <option value="drugs" ${editObj?.spec === 'drugs' ? 'selected' : ''}>${t('infSpecDrugs')}</option>
+              <option value="general" ${editObj?.spec === 'general' ? 'selected' : ''}>${t('infSpecGeneral')}</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label>${t('infRating')}</label>
+            <select name="rating">
+              ${[5, 4, 3, 2, 1].map(n => `<option value="${n}" ${Number(editObj?.rating || 4) === n ? 'selected' : ''}>${'★'.repeat(n)}${'☆'.repeat(5 - n)} (${n}/5)</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>${t('infPaid')}</label>
+            <input type="text" name="paid" dir="ltr" value="${esc(editObj?.paid || '0')}" placeholder="1500" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>${t('infNotes')}</label>
+          <textarea name="notes" required>${esc(editObj?.notes || '')}</textarea>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> ${t('save')}</button>
+          ${editObj ? `<button type="button" id="cancelInfEditBtn" class="btn btn-outline">${t('cancel')}</button>` : ''}
+        </div>
+      </form>
+    </div>
+
+    <div class="panel-card">
+      <div class="panel-header">
+        <h3><i class="fa-solid fa-address-book"></i> ${t('navInformants')}</h3>
+        <span class="panel-tag">${list.length}</span>
+      </div>
+      ${list.length
+        ? `<div class="cards-grid">${list.slice().reverse().map(inf => {
+            const rt = Math.max(1, Math.min(5, Number(inf.rating || 4)));
+            return `
+            <div class="item-card">
+              <div class="item-card-top">
+                <span class="tag">${esc(specLabel(inf.spec))}</span>
+                <span class="star-rating">${'★'.repeat(rt)}${'☆'.repeat(5 - rt)}</span>
+              </div>
+              <h3>${esc(inf.code)}</h3>
+              <div class="tk-log-meta">
+                <span><i class="fa-solid fa-dollar-sign" style="color:var(--c-green);"></i> ${esc(inf.paid || '0')}</span> •
+                <span>${esc(inf.ownerName || '')}</span>
+              </div>
+              <p>${esc(inf.notes)}</p>
+              <div class="item-actions">
+                <button type="button" class="btn btn-outline btn-xs" data-editinf="${inf.id}"><i class="fa-solid fa-pen"></i> ${t('edit')}</button>
+                <button type="button" class="btn btn-danger btn-xs" data-delinf="${inf.id}"><i class="fa-solid fa-trash"></i> ${t('del')}</button>
+              </div>
+            </div>`;
+          }).join('')}</div>`
+        : `<div class="empty-state"><i class="fa-solid fa-user-secret"></i><span>${t('infEmpty')}</span></div>`}
+    </div>
+  </div>`;
+}
+
+function bindInformants() {
+  bindSectionToggleButtons();
+  const infForm = $('#infForm');
+  if (infForm) {
+    infForm.onsubmit = e => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target));
+      const all = load('db_informants');
+      if (editingInfId) {
+        const tg = all.find(x => x.id === editingInfId);
+        if (tg) Object.assign(tg, f);
+        editingInfId = null;
+      } else {
+        all.push({ id: uid(), owner: me().u, ownerName: me().name, date: nowStr(), ...f });
+      }
+      save('db_informants', all);
+      toast(t('toastSaved'));
+      route();
+    };
+  }
+  if ($('#cancelInfEditBtn')) $('#cancelInfEditBtn').onclick = () => { editingInfId = null; route(); };
+  document.querySelectorAll('[data-editinf]').forEach(b => {
+    b.onclick = () => { editingInfId = b.dataset.editinf; route(); setTimeout(() => $('#infFormCard')?.scrollIntoView({ behavior: 'smooth' }), 60); };
+  });
+  document.querySelectorAll('[data-delinf]').forEach(b => {
+    b.onclick = () => {
+      if (!confirm(t('del') + '?')) return;
+      createBackupSnapshot(t('backupPreDelete'));
+      save('db_informants', load('db_informants').filter(x => x.id !== b.dataset.delinf));
+      toast(t('toastDeleted'));
+      route();
+    };
+  });
+}
+
+// ---------- قسم مذكرات القبض والتفتيش (Warrants + PDF) ----------
+let editingWarrantId = null;
+
+function warrantDocHtml(w) {
+  const typeTitle = w.type === 'search' ? t('warTypeSearch') : t('warTypeArrest');
+  return `<div class="doc">
+    <div class="doc-head">
+      <img src="${LOGO}" alt="Detective Bureau" />
+      <div class="doc-head-center">
+        <h1>${esc(typeTitle)}</h1>
+        <div class="doc-sub">${t('docSub')} • #${esc(w.code || '')}</div>
+      </div>
+      <img src="${LOGO}" alt="LSPD" />
+    </div>
+    <div class="meta">
+      <div class="box"><h4>${t('warSuspect')}</h4><div style="font-size:1.45rem">${fancy(w.suspect)}</div></div>
+      <div class="box"><h4>${t('date')}</h4><p>${esc(w.date || '')}</p></div>
+      ${w.location ? `<div class="box"><h4>${t('warLocation')}</h4><p>${esc(w.location)}</p></div>` : ''}
+      <div class="box"><h4>${t('investigator')}</h4><p>${esc(w.ownerName || '')}</p></div>
+    </div>
+    <div class="box"><h4>${t('warCharges')}</h4><p>${esc(w.charges)}</p></div>
+    <div class="box"><h4>${t('warEvidence')}</h4><p>${esc(w.evidence)}</p></div>
+    <div class="sign">
+      <div class="sig fancy" style="font-size:2.2rem">${esc(w.approvedBy || w.ownerName || '')}</div>
+      <small>${w.approvedBy ? t('warApprovedBy') : t('signature')}</small>
+      <img class="lg" src="${LOGO}" alt="Detective Bureau" />
+    </div>
+  </div>`;
+}
+
+function exportWarrantPdf(id) {
+  const w = load('db_warrants').find(x => x.id === id);
+  if (!w) return;
+  $('#printArea').innerHTML = warrantDocHtml(w);
+  const old = document.title;
+  document.title = 'warrant-' + (w.code || w.suspect);
+  setTimeout(() => { window.print(); document.title = old; }, 200);
+}
+
+function warrantsPage() {
+  const list = load('db_warrants');
+  const editObj = editingWarrantId ? list.find(x => x.id === editingWarrantId) : null;
+  const adminMode = isAdmin();
+  const statusTag = st => {
+    if (st === 'executed') return `<span class="tag tag-green"><i class="fa-solid fa-check-double"></i> ${t('warStatusExecuted')}</span>`;
+    if (st === 'approved') return `<span class="tag"><i class="fa-solid fa-stamp"></i> ${t('warStatusApproved')}</span>`;
+    return `<span class="tag tag-amber"><i class="fa-solid fa-clock"></i> ${t('warStatusPending')}</span>`;
+  };
+
+  return `
+  <div class="page-header">
+    <div>
+      <div class="breadcrumbs"><a class="crumb-link" href="#home">${t('navHome')}</a><span>/</span><span>${t('navWarrants')}</span></div>
+      <h2 class="page-title">${t('warrantsTitle')}</h2>
+    </div>
+    <div class="header-actions">${secVisibilityToggleHtml('warrants')}</div>
+  </div>
+
+  <div class="workspace-grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);">
+    <div class="panel-card" id="warFormCard">
+      <div class="panel-header">
+        <h3><i class="fa-solid fa-gavel"></i> ${editObj ? t('warEditTitle') : t('warAddTitle')}</h3>
+      </div>
+      <form id="warForm" class="styled-form">
+        <div class="form-row-2">
+          <div class="form-group">
+            <label>${t('warType')}</label>
+            <select name="type">
+              <option value="arrest" ${(!editObj || editObj.type === 'arrest') ? 'selected' : ''}>${t('warTypeArrest')}</option>
+              <option value="search" ${editObj?.type === 'search' ? 'selected' : ''}>${t('warTypeSearch')}</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>${t('warSuspect')}</label>
+            <input type="text" name="suspect" required value="${esc(editObj?.suspect || '')}" />
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label>${t('warLocation')}</label>
+            <input type="text" name="location" value="${esc(editObj?.location || '')}" />
+          </div>
+          <div class="form-group">
+            <label>${t('warApprovedBy')}</label>
+            <input type="text" name="approvedBy" value="${esc(editObj?.approvedBy || '')}" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>${t('warCharges')}</label>
+          <input type="text" name="charges" required value="${esc(editObj?.charges || '')}" />
+        </div>
+        <div class="form-group">
+          <label>${t('warEvidence')}</label>
+          <textarea name="evidence" required>${esc(editObj?.evidence || '')}</textarea>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> ${t('save')}</button>
+          ${editObj ? `<button type="button" id="cancelWarEditBtn" class="btn btn-outline">${t('cancel')}</button>` : ''}
+        </div>
+      </form>
+    </div>
+
+    <div class="panel-card">
+      <div class="panel-header">
+        <h3><i class="fa-solid fa-file-signature"></i> ${t('navWarrants')}</h3>
+        <span class="panel-tag">${list.length}</span>
+      </div>
+      ${list.length
+        ? `<div class="cards-grid">${list.slice().reverse().map(w => `
+            <div class="item-card">
+              <div class="item-card-top">
+                <span class="tag tag-muted" dir="ltr">${esc(w.code || '')}</span>
+                ${statusTag(w.status)}
+              </div>
+              <h3>${esc(w.suspect)}</h3>
+              <div class="tk-log-meta">
+                <strong>${w.type === 'search' ? t('warTypeSearch') : t('warTypeArrest')}</strong> • ${esc(w.date || '')}
+              </div>
+              <p><strong>${t('warCharges')}:</strong> ${esc(w.charges)}</p>
+              <p>${esc((w.evidence || '').slice(0, 120))}${(w.evidence || '').length > 120 ? '...' : ''}</p>
+              <div class="item-actions">
+                <button type="button" class="btn btn-primary btn-xs" data-printwar="${w.id}"><i class="fa-solid fa-file-pdf"></i> ${t('warPrintBtn')}</button>
+                <button type="button" class="btn btn-discord btn-xs" data-copywar="${w.id}"><i class="fa-brands fa-discord"></i></button>
+                ${adminMode && w.status === 'pending' ? `<button type="button" class="btn btn-outline btn-xs" data-approvewar="${w.id}"><i class="fa-solid fa-stamp"></i> ${t('warApproveBtn')}</button>` : ''}
+                ${w.status !== 'executed' ? `<button type="button" class="btn btn-outline btn-xs" data-execwar="${w.id}"><i class="fa-solid fa-check-double"></i> ${t('warExecuteBtn')}</button>` : ''}
+                ${canEdit(w) ? `
+                  <button type="button" class="btn btn-outline btn-xs" data-editwar="${w.id}"><i class="fa-solid fa-pen"></i></button>
+                  <button type="button" class="btn btn-danger btn-xs" data-delwar="${w.id}"><i class="fa-solid fa-trash"></i></button>
+                ` : ''}
+              </div>
+            </div>`).join('')}</div>`
+        : `<div class="empty-state"><i class="fa-solid fa-gavel"></i><span>${t('warEmpty')}</span></div>`}
+    </div>
+  </div>`;
+}
+
+function bindWarrants() {
+  bindSectionToggleButtons();
+  const wf = $('#warForm');
+  if (wf) {
+    wf.onsubmit = e => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target));
+      const list = load('db_warrants');
+      if (editingWarrantId) {
+        const tg = list.find(x => x.id === editingWarrantId);
+        if (tg) Object.assign(tg, f);
+        editingWarrantId = null;
+      } else {
+        list.push({
+          id: uid(),
+          code: 'WR-' + String(list.length + 101),
+          owner: me().u,
+          ownerName: me().name,
+          status: isAdmin() ? 'approved' : 'pending',
+          date: nowStr(),
+          ...f
+        });
+      }
+      save('db_warrants', list);
+      toast(t('toastSaved'));
+      route();
+    };
+  }
+  if ($('#cancelWarEditBtn')) $('#cancelWarEditBtn').onclick = () => { editingWarrantId = null; route(); };
+  document.querySelectorAll('[data-printwar]').forEach(b => { b.onclick = () => exportWarrantPdf(b.dataset.printwar); });
+  document.querySelectorAll('[data-editwar]').forEach(b => { b.onclick = () => { editingWarrantId = b.dataset.editwar; route(); setTimeout(() => $('#warFormCard')?.scrollIntoView({ behavior: 'smooth' }), 60); }; });
+  document.querySelectorAll('[data-approvewar]').forEach(b => {
+    b.onclick = () => {
+      const list = load('db_warrants');
+      const tg = list.find(x => x.id === b.dataset.approvewar);
+      if (tg) { tg.status = 'approved'; tg.approvedBy = tg.approvedBy || me().name; save('db_warrants', list); toast(t('toastSaved')); route(); }
+    };
+  });
+  document.querySelectorAll('[data-execwar]').forEach(b => {
+    b.onclick = () => {
+      const list = load('db_warrants');
+      const tg = list.find(x => x.id === b.dataset.execwar);
+      if (tg) { tg.status = 'executed'; save('db_warrants', list); toast(t('toastSaved')); route(); }
+    };
+  });
+  document.querySelectorAll('[data-delwar]').forEach(b => {
+    b.onclick = () => {
+      if (!confirm(t('del') + '?')) return;
+      createBackupSnapshot(t('backupPreDelete'));
+      save('db_warrants', load('db_warrants').filter(x => x.id !== b.dataset.delwar));
+      toast(t('toastDeleted'));
+      route();
+    };
+  });
+  document.querySelectorAll('[data-copywar]').forEach(b => {
+    b.onclick = () => {
+      const w = load('db_warrants').find(x => x.id === b.dataset.copywar);
+      if (!w) return;
+      copyForDiscord([
+        `**⚖️ ${w.type === 'search' ? 'مذكرة تفتيش ومداهمة' : 'مذكرة قبض رسمية'} (${w.code})**`,
+        `**المستهدف:** ${w.suspect}`,
+        w.location ? `**الموقع:** ${w.location}` : '',
+        `**التهم:** ${w.charges}`,
+        `**الأدلة:** ${w.evidence}`,
+        `**المحقق:** ${w.ownerName}${w.approvedBy ? ` • **الاعتماد:** ${w.approvedBy}` : ''}`
+      ].filter(Boolean).join('\n'));
+    };
+  });
+}
+
+// ---------- قسم مفكرة المراقبة الميدانية (Surveillance Log + تحويل لتقرير رسمي) ----------
+let editingSurvId = null;
+let survDraftPhoto = '';
+
+function surveillancePage() {
+  const m = me();
+  const list = load('db_surveillance').filter(x => isAdmin() || x.owner === m.u);
+  const editObj = editingSurvId ? list.find(x => x.id === editingSurvId) : null;
+
+  return `
+  <div class="page-header">
+    <div>
+      <div class="breadcrumbs"><a class="crumb-link" href="#home">${t('navHome')}</a><span>/</span><span>${t('navSurveillance')}</span></div>
+      <h2 class="page-title">${t('survTitle')}</h2>
+    </div>
+    <div class="header-actions">${secVisibilityToggleHtml('surveillance')}</div>
+  </div>
+
+  <div class="workspace-grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);">
+    <div class="panel-card" id="survFormCard">
+      <div class="panel-header">
+        <h3><i class="fa-solid fa-binoculars"></i> ${editObj ? t('survEditTitle') : t('survAddTitle')}</h3>
+      </div>
+      <form id="survForm" class="styled-form">
+        <div class="form-group">
+          <label>${t('survLocation')}</label>
+          <input type="text" name="location" required value="${esc(editObj?.location || '')}" placeholder="${t('survLocationPh')}" />
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label>${t('survTarget')}</label>
+            <input type="text" name="target" value="${esc(editObj?.target || '')}" />
+          </div>
+          <div class="form-group">
+            <label>${t('survPlate')}</label>
+            <input type="text" name="plate" dir="ltr" value="${esc(editObj?.plate || '')}" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>${t('survNotes')}</label>
+          <textarea name="notes" required>${esc(editObj?.notes || '')}</textarea>
+        </div>
+        <div class="form-group">
+          <label>${t('survPhoto')}</label>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <label class="btn btn-outline btn-xs" for="survPhotoFile" style="cursor:pointer;">
+              <i class="fa-solid fa-camera"></i> ${t('hierUploadAvatar')}
+              <input type="file" id="survPhotoFile" accept="image/*" hidden />
+            </label>
+            ${(survDraftPhoto || editObj?.photo) ? `<img src="${esc(survDraftPhoto || editObj.photo)}" alt="" style="width:52px;height:40px;border-radius:8px;object-fit:cover;border:1px solid var(--accent);" />` : ''}
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> ${t('save')}</button>
+          ${editObj ? `<button type="button" id="cancelSurvEditBtn" class="btn btn-outline">${t('cancel')}</button>` : ''}
+        </div>
+      </form>
+    </div>
+
+    <div class="panel-card">
+      <div class="panel-header">
+        <h3><i class="fa-solid fa-clipboard-list"></i> ${t('navSurveillance')}</h3>
+        <span class="panel-tag">${list.length}</span>
+      </div>
+      ${list.length
+        ? `<div class="cards-grid">${list.slice().reverse().map(s => `
+            <div class="item-card">
+              <div class="item-card-top">
+                <span class="tag"><i class="fa-solid fa-location-dot"></i> ${esc(s.location)}</span>
+                <span class="item-date">${esc(s.time || '')}</span>
+              </div>
+              ${s.target ? `<h3>${esc(s.target)}</h3>` : ''}
+              ${s.plate ? `<div class="tk-log-meta"><i class="fa-solid fa-car"></i> <strong dir="ltr">${esc(s.plate)}</strong></div>` : ''}
+              <p>${esc(s.notes)}</p>
+              ${s.photo ? `<img src="${esc(s.photo)}" alt="" class="th zoomable-img" data-zoomsrc="${esc(s.photo)}" />` : ''}
+              <div class="item-actions">
+                <button type="button" class="btn btn-primary btn-xs" data-convertsurv="${s.id}"><i class="fa-solid fa-file-export"></i> ${t('survConvertBtn')}</button>
+                <button type="button" class="btn btn-outline btn-xs" data-editsurv="${s.id}"><i class="fa-solid fa-pen"></i></button>
+                <button type="button" class="btn btn-danger btn-xs" data-delsurv="${s.id}"><i class="fa-solid fa-trash"></i></button>
+              </div>
+            </div>`).join('')}</div>`
+        : `<div class="empty-state"><i class="fa-solid fa-binoculars"></i><span>${t('survEmpty')}</span></div>`}
+    </div>
+  </div>`;
+}
+
+function bindSurveillance() {
+  bindSectionToggleButtons();
+  const pf = $('#survPhotoFile');
+  if (pf) {
+    pf.onchange = async e => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      survDraftPhoto = await readImg(f);
+      e.target.value = '';
+      route();
+    };
+  }
+  const sf = $('#survForm');
+  if (sf) {
+    sf.onsubmit = e => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target));
+      const all = load('db_surveillance');
+      if (editingSurvId) {
+        const tg = all.find(x => x.id === editingSurvId);
+        if (tg) Object.assign(tg, f, survDraftPhoto ? { photo: survDraftPhoto } : {});
+        editingSurvId = null;
+      } else {
+        all.push({ id: uid(), owner: me().u, ownerName: me().name, time: nowStr(), photo: survDraftPhoto || '', ...f });
+      }
+      survDraftPhoto = '';
+      save('db_surveillance', all);
+      toast(t('toastSaved'));
+      route();
+    };
+  }
+  if ($('#cancelSurvEditBtn')) $('#cancelSurvEditBtn').onclick = () => { editingSurvId = null; survDraftPhoto = ''; route(); };
+  document.querySelectorAll('[data-editsurv]').forEach(b => {
+    b.onclick = () => { editingSurvId = b.dataset.editsurv; survDraftPhoto = ''; route(); setTimeout(() => $('#survFormCard')?.scrollIntoView({ behavior: 'smooth' }), 60); };
+  });
+  document.querySelectorAll('[data-delsurv]').forEach(b => {
+    b.onclick = () => {
+      if (!confirm(t('del') + '?')) return;
+      createBackupSnapshot(t('backupPreDelete'));
+      save('db_surveillance', load('db_surveillance').filter(x => x.id !== b.dataset.delsurv));
+      toast(t('toastDeleted'));
+      route();
+    };
+  });
+  document.querySelectorAll('[data-convertsurv]').forEach(b => {
+    b.onclick = () => {
+      const s = load('db_surveillance').find(x => x.id === b.dataset.convertsurv);
+      if (!s) return;
+      const R = load('reports');
+      const rep = {
+        id: uid(),
+        owner: me().u,
+        date: new Date().toLocaleDateString('ar-SA'),
+        featured: false,
+        investigator: me().name,
+        type: 'مراقبة ميدانية — ' + s.location,
+        people: s.target || '',
+        details: [
+          `الموقع: ${s.location}`,
+          s.plate ? `السيارة / اللوحة: ${s.plate}` : '',
+          `وقت الرصد: ${s.time}`,
+          `التفاصيل:\n${s.notes}`
+        ].filter(Boolean).join('\n'),
+        detailsImgs: s.photo ? [s.photo] : [],
+        result: 'قيد المتابعة والتحري',
+        resultImgs: []
+      };
+      R.push(rep);
+      save('reports', R);
+      toast(t('survConvertedToast'));
+      location.hash = '#view/' + rep.id;
+      route();
+    };
+  });
+}
+
 // ---------- تسجيل الدخول ----------
 function login() {
   return `
@@ -3728,6 +4588,10 @@ function view(id) {
       <h2 class="page-title">${esc(r.type)}</h2>
     </div>
     <div class="header-actions">
+      <button type="button" class="btn btn-discord btn-sm" id="copyReportDiscordBtn">
+        <i class="fa-brands fa-discord" aria-hidden="true"></i>
+        <span>${t('copyDiscordBtn')}</span>
+      </button>
       <button type="button" class="btn btn-primary btn-sm" onclick="exportPdf()">
         <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>
         <span>${t('exportPdf')}</span>
@@ -4155,6 +5019,10 @@ function route() {
     protocol: () => sectionHiddenCheck('protocol') ? hiddenCard(t('protocolTitle')) : protocolPage(),
     funds: () => sectionHiddenCheck('funds') ? hiddenCard(t('fundsTitle')) : fundsPage(),
     workflow: () => sectionHiddenCheck('workflow') ? hiddenCard(t('workflowTitle')) : workflowPage(),
+    wanted: () => sectionHiddenCheck('wanted') ? hiddenCard(t('wantedTitle')) : wantedPage(),
+    informants: () => sectionHiddenCheck('informants') ? hiddenCard(t('informantsTitle')) : informantsPage(),
+    warrants: () => sectionHiddenCheck('warrants') ? hiddenCard(t('warrantsTitle')) : warrantsPage(),
+    surveillance: () => sectionHiddenCheck('surveillance') ? hiddenCard(t('survTitle')) : surveillancePage(),
     admin,
     new: () => sectionHiddenCheck('reports') ? hiddenCard(t('reportsTitle')) : reportForm(),
     newHome: () => isAdmin() ? reportForm(null, true) : home(),
@@ -4178,6 +5046,23 @@ function route() {
   if (page === 'protocol' && !sectionHiddenCheck('protocol')) bindProtocol();
   if (page === 'funds' && !sectionHiddenCheck('funds')) bindFunds();
   if (page === 'workflow' && !sectionHiddenCheck('workflow')) bindSectionToggleButtons();
+  if (page === 'wanted' && !sectionHiddenCheck('wanted')) bindWanted();
+  if (page === 'informants' && !sectionHiddenCheck('informants')) bindInformants();
+  if (page === 'warrants' && !sectionHiddenCheck('warrants')) bindWarrants();
+  if (page === 'surveillance' && !sectionHiddenCheck('surveillance')) bindSurveillance();
+  if (page === 'view' && $('#copyReportDiscordBtn') && window._cur) {
+    $('#copyReportDiscordBtn').onclick = () => {
+      const r = window._cur;
+      copyForDiscord([
+        `**📋 تقرير تحقيق — ${r.type}**`,
+        `**المحقق:** ${r.investigator}`,
+        r.people ? `**الأشخاص المرتبطون:** ${r.people}` : '',
+        `**التاريخ:** ${r.date || ''}`,
+        `**التفاصيل:**\n${r.details}`,
+        `**النتيجة:**\n${r.result}`
+      ].filter(Boolean).join('\n'));
+    };
+  }
   if (page === 'new' || page === 'newHome' || page === 'edit') bindReport();
   if (page === 'admin') bindAdmin();
   bindDeleteButtons();
