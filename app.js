@@ -1,6 +1,6 @@
 const $ = s => document.querySelector(s);
 const load = k => JSON.parse(localStorage.getItem(k) || '[]');
-const BACKUP_KEYS = ['users', 'reports', 'db_cases', 'db_tickets', 'db_hierarchy', 'db_ranks', 'db_map', 'db_settings', 'db_protocol', 'db_funds', 'db_gang_submissions', 'db_wanted', 'db_informants', 'db_warrants', 'db_surveillance'];
+const BACKUP_KEYS = ['users', 'reports', 'db_cases', 'db_tickets', 'db_hierarchy', 'db_ranks', 'db_map', 'db_settings', 'db_protocol', 'db_funds', 'db_gang_submissions', 'db_wanted', 'db_informants', 'db_warrants', 'db_surveillance', 'db_activity_logs'];
 const BACKUP_STORAGE_KEY = 'db_backups';
 const MAX_BACKUPS = 12;
 let lastAutoBackupTs = 0;
@@ -122,7 +122,7 @@ const LOGO = 'assets/logo.jpg';
 // ---------- الربط السحابي مع Supabase (مزامنة تلقائية بين الكمبيوتر والجوال) ----------
 const SUPABASE_URL = 'https://yqnwfcctfrtqvmwjpaqs.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_gcnzFLJSzQRrH5QbOoeRSw_1xzaDd9F';
-const CLOUD_KEYS = ['users', 'reports', 'db_cases', 'db_tickets', 'db_hierarchy', 'db_ranks', 'db_map', 'db_settings', 'db_protocol', 'db_funds', 'db_gang_submissions', 'db_wanted', 'db_informants', 'db_warrants', 'db_surveillance'];
+const CLOUD_KEYS = ['users', 'reports', 'db_cases', 'db_tickets', 'db_hierarchy', 'db_ranks', 'db_map', 'db_settings', 'db_protocol', 'db_funds', 'db_gang_submissions', 'db_wanted', 'db_informants', 'db_warrants', 'db_surveillance', 'db_activity_logs'];
 let cloudReady = false;
 const pendingPushes = new Set();
 const lastPushTime = {};
@@ -549,6 +549,28 @@ function getTicketRecipients() {
   ];
 }
 
+// ---------- سجل نشاط الحسابات (روم خاص لكل حساب — للإدارة فقط) ----------
+const MAX_ACTIVITY_LOGS = 800;
+let selectedLogRoom = '__all__';
+
+function logActivity(section, action, details = '', explicitUser = null) {
+  const actor = explicitUser || me();
+  if (!actor) return;
+  const list = load('db_activity_logs');
+  list.push({
+    id: uid(),
+    time: nowStr(),
+    ts: Date.now(),
+    user: actor.u,
+    userName: actor.name,
+    section,
+    action,
+    details: String(details || '').slice(0, 260)
+  });
+  const trimmed = list.length > MAX_ACTIVITY_LOGS ? list.slice(-MAX_ACTIVITY_LOGS) : list;
+  save('db_activity_logs', trimmed);
+}
+
 // ---------- إشعارات Toast ----------
 function toast(msg) {
   const box = $('#toastContainer');
@@ -728,6 +750,7 @@ function renderChrome(activePage) {
         (canSee('protocol') ? railLink('protocol', 'protocol', 'fa-book-open', t('navProtocol')) : '') +
         (canSee('funds') ? railLink('funds', 'funds', 'fa-money-bill-transfer', t('navFunds')) : '') +
         (canSee('workflow') ? railLink('workflow', 'workflow', 'fa-diagram-project', t('navWorkflow')) : '') +
+        (m.role === 'admin' ? railLink('logs', 'logs', 'fa-scroll', t('navLogs')) : '') +
         (m.role === 'admin' ? railLink('admin', 'admin', 'fa-gear', t('navAdmin')) : '');
     }
   }
@@ -767,6 +790,8 @@ function renderChrome(activePage) {
   const lo = $('#railLogoutBtn');
   if (lo) {
     lo.onclick = () => {
+      const cur = me();
+      if (cur) logActivity('الحساب', 'تسجيل خروج', `@${cur.u}`, cur);
       localStorage.removeItem('db_me');
       sessionStorage.removeItem('me');
       toast(t('toastLoggedOut'));
@@ -1189,6 +1214,7 @@ function bindProfile(targetKey) {
         });
       }
       save('db_cases', list);
+      logActivity('القضايا', editingCaseId ? 'تعديل قضية' : 'إضافة قضية', `${f.title} (${f.code})`);
       toast(t('toastSaved'));
       route();
     };
@@ -1509,6 +1535,7 @@ function bindTickets() {
       tkNewMediaDraft = [];
       list.push(tk);
       save('db_tickets', list);
+      logActivity('التذاكر', 'فتح تذكرة جديدة', `${tk.code} — ${tk.subject} (إلى: ${tk.recipient})`);
       selectedTicketId = tk.id;
       toast(t('toastTicketCreated'));
       route();
@@ -1538,6 +1565,7 @@ function bindTickets() {
       tk.logs.push({ time, actor: m.name, action: t('logReply'), note: txt.slice(0, 70) });
       tkReplyMediaDraft = [];
       save('db_tickets', list);
+      logActivity('التذاكر', 'رد على تذكرة', `${tk.code} — ${txt.slice(0, 80) || 'مرفق وسائط'}`);
       toast(t('toastReplyAdded'));
       route();
     };
@@ -1555,6 +1583,7 @@ function bindTickets() {
     tk.logs = tk.logs || [];
     tk.logs.push({ time: nowStr(), actor: m.name, action: t(logKey), note: '' });
     save('db_tickets', list);
+    logActivity('التذاكر', t(logKey), `${tk.code} — ${tk.subject}`);
     toast(t('toastSaved'));
     route();
   };
@@ -3047,6 +3076,7 @@ function bindMap() {
       });
       gangSubPhotosDraft = [];
       save('db_gang_submissions', list);
+      logActivity('العصابات', 'رفع طلب بيانات عصابة', `${f.name}`);
       toast(t('gangSubSentToast'));
       route();
     };
@@ -3096,6 +3126,7 @@ function bindMap() {
       sub.status = 'approved';
       save('db_map', gangs);
       save('db_gang_submissions', subs);
+      logActivity('العصابات', 'قبول طلب بيانات عصابة', `${sub.name} (مرسل من: ${sub.ownerName})`);
       toast(t('gangSubApprovedToast'));
       route();
     };
@@ -3454,6 +3485,7 @@ function bindFunds() {
       };
       list.push(tk);
       save('db_tickets', list);
+      logActivity('التعويضات', 'رفع طلب تعويض مخبر', `${tier.title} — المبلغ: ${f.amount}`);
       selectedFundTierId = null;
       selectedTicketId = tk.id;
       toast(t('fundTicketCreated'));
@@ -3821,6 +3853,7 @@ function bindWanted() {
       }
       wantedDraftPhoto = '';
       save('db_wanted', list);
+      logActivity('المطلوبين', editingWantedId ? 'تعديل مطلوب' : 'إضافة مطلوب', `${f.name} (${f.reason.slice(0, 60)})`);
       toast(t('toastSaved'));
       route();
     };
@@ -3972,6 +4005,7 @@ function bindInformants() {
         all.push({ id: uid(), owner: me().u, ownerName: me().name, date: nowStr(), ...f });
       }
       save('db_informants', all);
+      logActivity('المخبرين', editingInfId ? 'تعديل مخبر' : 'إضافة مخبر', `${f.code}`);
       toast(t('toastSaved'));
       route();
     };
@@ -4151,6 +4185,7 @@ function bindWarrants() {
         });
       }
       save('db_warrants', list);
+      logActivity('المذكرات', editingWarrantId ? 'تعديل مذكرة' : 'إصدار مذكرة', `${f.suspect} — ${f.charges}`);
       toast(t('toastSaved'));
       route();
     };
@@ -4310,6 +4345,7 @@ function bindSurveillance() {
       }
       survDraftPhoto = '';
       save('db_surveillance', all);
+      logActivity('المراقبة', editingSurvId ? 'تعديل ملاحظة مراقبة' : 'تسجيل ملاحظة مراقبة', `${f.location}${f.target ? ' — ' + f.target : ''}`);
       toast(t('toastSaved'));
       route();
     };
@@ -4352,11 +4388,153 @@ function bindSurveillance() {
       };
       R.push(rep);
       save('reports', R);
+      logActivity('المراقبة', 'تحويل ملاحظة مراقبة لتقرير رسمي', rep.type);
       toast(t('survConvertedToast'));
       location.hash = '#view/' + rep.id;
       route();
     };
   });
+}
+
+// ---------- صفحة لوقات الحسابات (روم خاص لكل حساب — للإدارة فقط) ----------
+function logsPage() {
+  if (!isAdmin()) return home();
+  const users = load('users');
+  const allLogs = load('db_activity_logs');
+  const roomLogs = (selectedLogRoom === '__all__'
+    ? allLogs
+    : allLogs.filter(x => x.user === selectedLogRoom)
+  ).slice().reverse();
+
+  const activeUser = selectedLogRoom === '__all__' ? null : users.find(u => u.u === selectedLogRoom);
+  const roomTitle = activeUser ? `# ${activeUser.name} (@${activeUser.u})` : `# ${t('logsAllRoom')}`;
+
+  return `
+  <div class="page-header">
+    <div>
+      <div class="breadcrumbs"><a class="crumb-link" href="#home">${t('navHome')}</a><span>/</span><span>${t('navLogs')}</span></div>
+      <h2 class="page-title">${t('logsTitle')}</h2>
+    </div>
+    <div class="header-actions">
+      <span class="tag"><i class="fa-solid fa-shield-halved"></i> ${t('logsAdminOnly')}</span>
+    </div>
+  </div>
+
+  <div class="log-rooms-layout">
+    <div class="panel-card" style="padding:14px;">
+      <div class="panel-header" style="margin-bottom:12px;">
+        <h3><i class="fa-solid fa-hashtag"></i> ${t('logsRoomsTitle')}</h3>
+        <span class="panel-tag">${users.length}</span>
+      </div>
+      <div class="log-rooms-sidebar">
+        <button type="button" class="log-room-btn ${selectedLogRoom === '__all__' ? 'active' : ''}" data-logroom="__all__">
+          <div class="log-room-left">
+            <span class="log-room-avatar"><i class="fa-solid fa-layer-group"></i></span>
+            <div style="min-width:0;">
+              <div class="log-room-name">${t('logsAllRoom')}</div>
+            </div>
+          </div>
+          <span class="log-room-count">${allLogs.length}</span>
+        </button>
+        ${users.map(u => {
+          const cnt = allLogs.filter(x => x.user === u.u).length;
+          return `
+          <button type="button" class="log-room-btn ${selectedLogRoom === u.u ? 'active' : ''}" data-logroom="${esc(u.u)}">
+            <div class="log-room-left">
+              <span class="log-room-avatar">${esc(initials(u.name))}</span>
+              <div style="min-width:0;">
+                <div class="log-room-name"># ${esc(u.name)}</div>
+                <div class="log-room-user" dir="ltr">@${esc(u.u)}</div>
+              </div>
+            </div>
+            <span class="log-room-count">${cnt}</span>
+          </button>`;
+        }).join('')}
+      </div>
+    </div>
+
+    <div class="panel-card">
+      <div class="panel-header">
+        <h3><i class="fa-solid fa-scroll"></i> ${esc(roomTitle)}</h3>
+        <div class="header-actions">
+          <input type="search" id="roomLogsSearch" class="compact-input" style="max-width:210px;padding:6px 10px;font-size:.82rem;" placeholder="${t('logsSearchPh')}" />
+          <button type="button" id="copyRoomLogsBtn" class="btn btn-discord btn-xs"><i class="fa-brands fa-discord"></i> ${t('copyDiscordBtn')}</button>
+          ${roomLogs.length ? `<button type="button" id="clearRoomLogsBtn" class="btn btn-danger btn-xs"><i class="fa-solid fa-trash"></i> ${t('logsClearRoom')}</button>` : ''}
+        </div>
+      </div>
+      <div id="roomLogsFeed" class="log-feed">
+        ${renderLogEventsHtml(roomLogs)}
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderLogEventsHtml(logs) {
+  if (!logs.length) {
+    return `<div class="empty-state"><i class="fa-solid fa-scroll"></i><span>${t('logsEmpty')}</span></div>`;
+  }
+  return logs.map(ev => `
+    <div class="log-event-card">
+      <div class="log-event-main">
+        <div class="log-event-title">
+          <span class="tag">${esc(ev.section)}</span>
+          <strong>${esc(ev.userName)}</strong>
+          <span style="color:var(--text-muted);font-size:.84rem;">${t('logsDidAction')}:</span>
+          <strong style="color:var(--accent-bright);">${esc(ev.action)}</strong>
+        </div>
+        ${ev.details ? `<div class="log-event-details">${esc(ev.details)}</div>` : ''}
+      </div>
+      <span class="item-date">${esc(ev.time)}</span>
+    </div>`).join('');
+}
+
+function bindLogs() {
+  document.querySelectorAll('[data-logroom]').forEach(btn => {
+    btn.onclick = () => {
+      selectedLogRoom = btn.dataset.logroom;
+      route();
+    };
+  });
+
+  const getActiveLogs = () => {
+    const all = load('db_activity_logs');
+    return (selectedLogRoom === '__all__' ? all : all.filter(x => x.user === selectedLogRoom)).slice().reverse();
+  };
+
+  const searchInp = $('#roomLogsSearch');
+  if (searchInp) {
+    searchInp.oninput = () => {
+      const q = searchInp.value.trim().toLowerCase();
+      const filtered = getActiveLogs().filter(ev =>
+        !q ||
+        (ev.userName || '').toLowerCase().includes(q) ||
+        (ev.section || '').toLowerCase().includes(q) ||
+        (ev.action || '').toLowerCase().includes(q) ||
+        (ev.details || '').toLowerCase().includes(q)
+      );
+      $('#roomLogsFeed').innerHTML = renderLogEventsHtml(filtered);
+    };
+  }
+
+  if ($('#copyRoomLogsBtn')) {
+    $('#copyRoomLogsBtn').onclick = () => {
+      const logs = getActiveLogs().slice(0, 25);
+      if (!logs.length) return;
+      const txt = logs.map(ev => `• [${ev.time}] **${ev.userName}** (${ev.section}) — ${ev.action}${ev.details ? `: ${ev.details}` : ''}`).join('\n');
+      copyForDiscord(`**📜 سجل اللوقات (${selectedLogRoom === '__all__' ? 'الكل' : selectedLogRoom})**\n${txt}`);
+    };
+  }
+
+  if ($('#clearRoomLogsBtn')) {
+    $('#clearRoomLogsBtn').onclick = () => {
+      if (!confirm(t('logsConfirmClear'))) return;
+      const all = load('db_activity_logs');
+      const remaining = selectedLogRoom === '__all__' ? [] : all.filter(x => x.user !== selectedLogRoom);
+      save('db_activity_logs', remaining);
+      toast(t('toastDeleted'));
+      route();
+    };
+  }
 }
 
 // ---------- تسجيل الدخول ----------
@@ -4403,6 +4581,7 @@ function bindLogin() {
     }
     localStorage.setItem('db_me', u.u);
     sessionStorage.setItem('me', u.u);
+    logActivity('الحساب', 'تسجيل دخول', `@${u.u}`, u);
     toast(t('toastLoggedIn'));
     location.hash = '#home';
     route();
@@ -4536,6 +4715,7 @@ function bindReport() {
       R.push(rep);
     }
     save('reports', R);
+    logActivity('التقارير', editing ? 'تعديل تقرير تحقيق' : 'إضافة تقرير تحقيق', `${rep.type} — ${rep.investigator}`);
     toast(t('toastSaved'));
     location.hash = '#view/' + rep.id;
   };
@@ -4946,6 +5126,7 @@ function bindAdmin() {
         h: await hash((f.p || '').trim())
       });
       await save('users', U);
+      logActivity('الإدارة', 'إنشاء حساب جديد', `${f.name.trim()} (@${f.u})`);
       toast(t('toastAccountAdded'));
       route();
     } finally {
@@ -4995,7 +5176,7 @@ function route() {
   if (!me()) {
     page = 'login';
   } else {
-    if (p === 'admin' && !isAdmin()) page = 'home';
+    if ((p === 'admin' || p === 'logs') && !isAdmin()) page = 'home';
   }
 
   renderChrome(page);
@@ -5023,6 +5204,7 @@ function route() {
     informants: () => sectionHiddenCheck('informants') ? hiddenCard(t('informantsTitle')) : informantsPage(),
     warrants: () => sectionHiddenCheck('warrants') ? hiddenCard(t('warrantsTitle')) : warrantsPage(),
     surveillance: () => sectionHiddenCheck('surveillance') ? hiddenCard(t('survTitle')) : surveillancePage(),
+    logs: logsPage,
     admin,
     new: () => sectionHiddenCheck('reports') ? hiddenCard(t('reportsTitle')) : reportForm(),
     newHome: () => isAdmin() ? reportForm(null, true) : home(),
@@ -5050,6 +5232,7 @@ function route() {
   if (page === 'informants' && !sectionHiddenCheck('informants')) bindInformants();
   if (page === 'warrants' && !sectionHiddenCheck('warrants')) bindWarrants();
   if (page === 'surveillance' && !sectionHiddenCheck('surveillance')) bindSurveillance();
+  if (page === 'logs' && isAdmin()) bindLogs();
   if (page === 'view' && $('#copyReportDiscordBtn') && window._cur) {
     $('#copyReportDiscordBtn').onclick = () => {
       const r = window._cur;

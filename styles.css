@@ -3582,3 +3582,148 @@ html[dir="ltr"] .rail-badge {
 [data-theme="light"] .btn-discord {
   color: #4338ca;
 }
+
+
+/* ==========================================================
+   Admin Account Activity Rooms (لوقات الحسابات - روم لكل حساب)
+   ========================================================== */
+.log-rooms-layout {
+  display: grid;
+  grid-template-columns: 270px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.log-rooms-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.log-room-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: rgba(var(--ov-rgb), 0.025);
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-align: start;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.log-room-btn:hover {
+  background: rgba(var(--accent-rgb), 0.12);
+  color: var(--fg-strong);
+  border-color: rgba(var(--accent-rgb), 0.3);
+}
+
+.log-room-btn.active {
+  background: rgba(var(--accent-rgb), 0.18);
+  color: var(--fg-strong);
+  border-color: var(--accent);
+}
+
+.log-room-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.log-room-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--accent-dim);
+  border: 1px solid var(--border-strong);
+  color: var(--accent-bright);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 0.78rem;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.log-room-name {
+  font-weight: 800;
+  font-size: 0.88rem;
+  color: var(--fg-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.log-room-user {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.log-room-count {
+  font-family: var(--font-display);
+  font-size: 0.74rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(var(--ov-rgb), 0.08);
+  color: var(--accent-bright);
+  flex-shrink: 0;
+}
+
+.log-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 68vh;
+  overflow-y: auto;
+  padding-inline-end: 4px;
+}
+
+.log-event-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 13px;
+  background: rgba(var(--ov-rgb), 0.03);
+  border: 1px solid var(--border-subtle);
+  border-inline-start: 3px solid var(--accent);
+}
+
+.log-event-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.log-event-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.9rem;
+  color: var(--fg-strong);
+}
+
+.log-event-details {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+}
+
+@media (max-width: 860px) {
+  .log-rooms-layout {
+    grid-template-columns: 1fr;
+  }
+}
